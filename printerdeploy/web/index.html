@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Druckerverteilung</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5H7z" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="8" width="18" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+    <div>
+      <div class="brand-title">Druckerverteilung</div>
+      <div class="brand-sub">Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span id="server-badge" class="badge muted">IServ: nicht eingerichtet</span>
+    <button class="btn ghost" id="btn-status">Status</button>
+    <button class="btn ghost" id="btn-settings">Einstellungen</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <button class="btn primary block" id="btn-new">+ Neuer Drucker</button>
+    <div class="side-title">Drucker</div>
+    <ul id="printer-list" class="printer-list"></ul>
+    <p id="printer-empty" class="hint">Noch keine Drucker angelegt.</p>
+  </aside>
+
+  <main class="main">
+    <nav class="stepper" id="stepper">
+      <button data-step="1"><span>1</span>Treiber</button>
+      <button data-step="2"><span>2</span>Modell</button>
+      <button data-step="3"><span>3</span>Drucker</button>
+      <button data-step="4"><span>4</span>Verteilen</button>
+    </nav>
+
+    <!-- Schritt 1: Treiber -->
+    <section class="step" data-step="1">
+      <h2>Treiber auswählen</h2>
+      <p class="lead">Wähle den Herstellertreiber. Neue Treiber importierst du als entpackten Ordner oder als ZIP-Datei (z. B. von der Hersteller-Website).</p>
+      <div class="import-box" id="drop-zone">
+        <div class="import-row">
+          <input type="text" id="import-path" placeholder="Pfad zu Treiberordner, ZIP oder INF, z. B. ~/Downloads/HP_UPD_PCL6" spellcheck="false">
+          <button class="btn" id="btn-import-path">Importieren</button>
+        </div>
+        <div class="import-row small">
+          <span>oder Datei hierher ziehen /</span>
+          <label class="link-btn">Datei wählen …<input type="file" id="import-file" accept=".zip,.exe,.cab,.7z" hidden></label>
+          <span id="seven-zip-hint" class="hint"></span>
+        </div>
+      </div>
+      <div class="filter-row">
+        <input type="search" id="driver-filter" placeholder="Treiber filtern …">
+      </div>
+      <table class="table selectable" id="driver-table">
+        <thead><tr><th>Hersteller</th><th>Treiber (INF)</th><th>Version</th><th>Modelle</th><th>Quelle</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="driver-empty" class="hint">Noch keine Treiber importiert.</p>
+    </section>
+
+    <!-- Schritt 2: Modell -->
+    <section class="step" data-step="2" hidden>
+      <h2>Modell auswählen</h2>
+      <p class="lead" id="model-lead">Wähle Hersteller und Modell – wie im Windows-Assistenten „Drucker hinzufügen“.</p>
+      <div class="filter-row"><input type="search" id="model-filter" placeholder="Modell suchen …"></div>
+      <div class="model-picker">
+        <div class="pane">
+          <div class="pane-title">Hersteller</div>
+          <ul id="mfg-list" class="pick-list"></ul>
+        </div>
+        <div class="pane grow">
+          <div class="pane-title">Drucker</div>
+          <ul id="model-list" class="pick-list"></ul>
+        </div>
+      </div>
+      <p class="hint" id="model-info"></p>
+      <div class="actions"><button class="btn" data-goto="1">Zurück</button><button class="btn primary" id="btn-model-next" disabled>Weiter</button></div>
+    </section>
+
+    <!-- Schritt 3: Drucker -->
+    <section class="step" data-step="3" hidden>
+      <h2>Drucker einrichten</h2>
+      <p class="lead" id="printer-lead"></p>
+      <form id="printer-form" autocomplete="off">
+        <div class="grid">
+          <label><span>Druckername <em>*</em></span>
+            <input name="name" required maxlength="200" placeholder="z. B. R101 Farbdrucker">
+            <small>So heißt der Drucker auf den Windows-Rechnern.</small>
+          </label>
+          <label><span>IP-Adresse oder Hostname <em>*</em></span>
+            <div class="inline">
+              <input name="address" required placeholder="z. B. 10.0.1.50" spellcheck="false">
+              <button type="button" class="btn" id="btn-tcptest">Testen</button>
+            </div>
+            <small id="tcptest-result">Prüft die Erreichbarkeit von diesem Rechner aus.</small>
+          </label>
+          <label>Standort
+            <input name="location" placeholder="z. B. Raum 101">
+          </label>
+          <label>Kommentar
+            <input name="comment" placeholder="optional">
+          </label>
+        </div>
+        <details class="advanced">
+          <summary>Anschluss und Voreinstellungen</summary>
+          <div class="grid">
+            <label>Protokoll
+              <select name="protocol"><option value="RAW">RAW (Standard)</option><option value="LPR">LPR</option></select>
+            </label>
+            <label data-proto="RAW">Portnummer
+              <input name="portNumber" type="number" min="1" max="65535" value="9100">
+            </label>
+            <label data-proto="LPR" hidden>LPR-Warteschlange
+              <input name="lprQueue" placeholder="z. B. lp">
+            </label>
+            <label data-proto="LPR" hidden class="check"><input type="checkbox" name="lprByteCounting"> LPR-Bytezählung aktivieren</label>
+            <label class="check"><input type="checkbox" name="snmp" checked> SNMP-Status aktivieren <small>(Treiber erkennt Optionen wie Duplex, Fächer, Finisher automatisch)</small></label>
+            <label>SNMP-Community
+              <input name="snmpCommunity" value="public">
+            </label>
+            <label>Papierformat
+              <select name="paperSize"><option value="">Treiberstandard</option><option>A4</option><option>A3</option><option>A5</option><option>Letter</option><option>Legal</option></select>
+            </label>
+            <label>Duplex
+              <select name="duplex"><option value="">Treiberstandard</option><option value="OneSided">Einseitig</option><option value="TwoSidedLongEdge">Beidseitig, lange Kante</option><option value="TwoSidedShortEdge">Beidseitig, kurze Kante</option></select>
+            </label>
+            <label>Farbe
+              <select name="color"><option value="">Treiberstandard</option><option value="true">Farbe</option><option value="false">Graustufen</option></select>
+            </label>
+          </div>
+        </details>
+        <details class="advanced">
+          <summary>Paket-ID in der IServ-Softwareverteilung</summary>
+          <div class="grid">
+            <label>Paket-ID
+              <input name="id" pattern="[a-z0-9][a-z0-9.\-]*" spellcheck="false">
+              <small>Wird aus dem Namen gebildet. Nach dem ersten Hochladen nicht mehr ändern.</small>
+            </label>
+          </div>
+        </details>
+        <div class="actions"><button type="button" class="btn" data-goto="2">Zurück</button><button class="btn primary" type="submit">Speichern und weiter</button></div>
+      </form>
+    </section>
+
+    <!-- Schritt 4: Verteilen -->
+    <section class="step" data-step="4" hidden>
+      <h2>Verteilen</h2>
+      <div id="summary" class="summary"></div>
+      <div class="card">
+        <h3>1. Pakete auf den IServ bringen</h3>
+        <p class="hint">Erzeugt ein Treiberpaket und ein Druckerpaket, lädt sie nach <code>/srv/deploy/install</code> und übernimmt sie mit <code>chkdeploy</code>. Unveränderte Pakete werden übersprungen.</p>
+        <div class="actions left">
+          <button class="btn primary" id="btn-upload">Auf IServ hochladen</button>
+          <button class="btn" id="btn-build">Nur lokal erzeugen</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>2. Rechnern zuweisen</h3>
+        <p class="hint">Das Treiberpaket wird automatisch mit zugewiesen. Für ganze Räume dauerhaft am besten eine <b>Zusammenstellung</b> in IServ anlegen (<a id="link-compilations" target="_blank" rel="noopener">IServ-Verwaltung › Softwareverteilung › Zusammenstellungen</a>) – dann bekommen auch später hinzugefügte Rechner den Drucker.</p>
+        <div class="filter-row">
+          <select id="room-filter"><option value="">Alle Räume</option></select>
+          <input type="search" id="host-filter" placeholder="Rechner filtern …">
+          <button class="btn" id="btn-load-hosts">Rechner laden</button>
+        </div>
+        <table class="table" id="host-table">
+          <thead><tr><th><input type="checkbox" id="host-all"></th><th>Rechner</th><th>Raum</th><th>IP</th><th>Zuletzt gesehen</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="actions left">
+          <label class="check"><input type="checkbox" id="apply-now"> sofort anwenden (eingeschaltete Rechner)</label>
+          <button class="btn primary" id="btn-assign">Zuweisen</button>
+          <button class="btn danger-ghost" id="btn-unassign">Vom Rechner entfernen</button>
+        </div>
+      </div>
+      <pre id="output" class="output" hidden></pre>
+      <div class="actions"><button class="btn" data-goto="3">Zurück</button><button class="btn danger-ghost" id="btn-delete">Drucker aus der Liste löschen</button></div>
+    </section>
+
+    <!-- Status -->
+    <section class="step" data-step="status" hidden>
+      <h2>Status auf dem IServ</h2>
+      <p class="lead">Installationsstand der Treiber- und Druckerpakete aus der Softwareverteilung.</p>
+      <div class="actions left"><button class="btn" id="btn-reload-status">Aktualisieren</button></div>
+      <table class="table" id="status-table">
+        <thead><tr><th>Rechner</th><th>Paket</th><th>Status</th><th>Aktion</th><th>Version</th><th>Seit</th><th>Meldung</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="hint" id="status-empty" hidden>Keine Einträge.</p>
+    </section>
+  </main>
+</div>
+
+<dialog id="settings-dialog">
+  <form method="dialog" id="settings-form">
+    <h2>Einstellungen</h2>
+    <fieldset>
+      <legend>IServ (SSH)</legend>
+      <div class="grid">
+        <label>IServ-Server <input name="host" placeholder="z. B. 10.0.0.1 oder iserv.schule.de" spellcheck="false"></label>
+        <label>Benutzer <input name="user" value="root" spellcheck="false"></label>
+        <label>SSH-Port <input name="port" type="number" value="22"></label>
+        <label>SSH-Schlüssel (optional) <input name="identityFile" placeholder="~/.ssh/id_ed25519" spellcheck="false"></label>
+        <label class="wide">Adresse der IServ-Weboberfläche (optional) <input name="webUrl" placeholder="https://iserv.schule.de" spellcheck="false"></label>
+      </div>
+      <div class="actions left"><button type="button" class="btn" id="btn-test-conn">Verbindung testen</button><span id="conn-result" class="hint"></span></div>
+    </fieldset>
+    <fieldset>
+      <legend>Paket-IDs</legend>
+      <div class="grid">
+        <label>Präfix Druckerpakete <input name="prefixPrinter" spellcheck="false"></label>
+        <label>Präfix Treiberpakete <input name="prefixDriver" spellcheck="false"></label>
+      </div>
+    </fieldset>
+    <p class="hint" id="data-dir"></p>
+    <div class="actions"><button class="btn" value="cancel">Abbrechen</button><button class="btn primary" id="btn-save-settings" value="save">Speichern</button></div>
+  </form>
+</dialog>
+
+<div id="busy" class="busy" hidden><div class="spinner"></div><div id="busy-text">Bitte warten …</div></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

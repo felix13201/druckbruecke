@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+
+# Lokale Claude-Code-Einstellungen
+.claude/settings.local.json
