@@ -40,7 +40,7 @@ Voraussetzung: ein Linux-Server oder eine VM im Firmennetz mit Docker und Docker
 (Port 22) erreicht.
 
 ```bash
-git clone https://github.com/felix13201/druckerverteilung.git druckbruecke && cd druckbruecke
+git clone https://github.com/felix13201/druckbruecke.git && cd druckbruecke
 openssl rand -base64 48 > secret.key && chmod 600 secret.key   # einmalig – gut aufbewahren!
 docker compose up -d --build
 docker compose logs druckbruecke | grep Einrichtungscode
