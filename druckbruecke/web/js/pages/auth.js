@@ -15,9 +15,10 @@ export function render({ el, app, done }) {
             <div class="muted small">Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung</div></div>
           ${setup ? html`
             <div class="alert info">${icon.info}<div><strong>Ersteinrichtung.</strong> Lege den ersten Administrator an.
-              Den Einrichtungscode findest du im Protokoll des Servers (z. B. <code>docker compose logs druckbruecke</code>).</div></div>
+              Den Einrichtungscode hat der Installer am Ende angezeigt. Später zeigt ihn der Befehl
+              <code>druckbruecke info</code> auf dem Server (Docker: <code>docker compose logs druckbruecke</code>).</div></div>
             <form class="form" id="auth-form" novalidate>
-              ${field({ label: "Einrichtungscode", name: "token", required: true, attrs: 'autocomplete="off" spellcheck="false"' })}
+              ${field({ label: "Einrichtungscode", name: "token", required: true, placeholder: "XXXX-XXXX-XXXX-XXXX", attrs: 'autocomplete="off" spellcheck="false" autocapitalize="characters" class="mono"' })}
               ${field({ label: "Benutzername", name: "username", required: true, attrs: 'autocomplete="username"' })}
               ${field({ label: "Anzeigename", name: "displayName", placeholder: "z. B. Max Mustermann" })}
               ${field({ label: "Passwort", name: "password", type: "password", required: true, help: "Mindestens 10 Zeichen.", attrs: 'autocomplete="new-password"' })}

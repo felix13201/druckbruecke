@@ -29,15 +29,80 @@ und den Drucker – mit allen Funktionen des Herstellertreibers.
   Pakete automatisch auf allen Rechnern neu, auf denen sie bereits installiert sind
 - **Aufträge mit Live-Protokoll** für alle Vorgänge am IServ
 - **Benutzer und Rollen** (Administrator, Techniker), **Protokoll** aller Änderungen (wer, wann, was, von wo)
-- **Sicherheit**: Sitzungen mit CSRF-Schutz, Kontosperre nach Fehlversuchen, strenge Content-Security-Policy,
-  verschlüsselt gespeicherte SSH-Schlüssel, nur eigene Pakete werden auf dem IServ verändert
+- **Sicherheit**: eingebautes HTTPS (eigenes Firmenzertifikat per Upload), Sitzungen mit CSRF-Schutz, Kontosperre nach
+  Fehlversuchen, strenge Content-Security-Policy, verschlüsselt gespeicherte SSH-Schlüssel, nur eigene Pakete werden auf
+  dem IServ verändert
+- **Einfache Installation**: ein Befehl auf dem Proxmox-Host legt Container und Druckbrücke an; Updates mit Sicherung
+  und automatischer Rückkehr zur vorherigen Version
 
 ---
 
-## Installation (Docker)
+## Installation
 
-Voraussetzung: ein Linux-Server oder eine VM im Firmennetz mit Docker und Docker Compose, der die IServ-Server per SSH
-(Port 22) erreicht.
+Die Druckbrücke läuft auf einem eigenen kleinen Server im Firmennetz – am einfachsten als Container auf einem
+Proxmox-VE-Host. Er muss die IServ-Server per SSH (Port 22) und für die Installation das Internet erreichen.
+
+### Proxmox VE (empfohlen)
+
+In der Shell des Proxmox-Hosts (Weboberfläche › Knoten › *Shell*):
+
+```bash
+bash -c "$(curl -fsSL https://github.com/felix13201/druckbruecke/releases/latest/download/proxmox.sh)"
+```
+
+Ein Dialog führt durch die Einrichtung:
+
+- **Standard** – Debian-13-Container (unprivilegiert) mit 2 Kernen, 2 GB RAM, 8 GB Festplatte, DHCP an `vmbr0`,
+  startet mit dem Host
+- **Erweitert** – Container-ID, Name, Ressourcen, Speicher, Netzwerkbrücke, feste IP-Adresse, VLAN und Root-Passwort
+
+Nach etwa zwei Minuten zeigt das Skript die **Adresse** und den **Einrichtungscode**. Beides steht auch in den Notizen
+des Containers. Ohne Root-Passwort meldet die Proxmox-Konsole des Containers automatisch an.
+
+### Debian- oder Ubuntu-Server
+
+Auf einem Server oder einer VM mit **Debian 12/13** oder **Ubuntu 24.04**, als root:
+
+```bash
+bash -c "$(curl -fsSL https://github.com/felix13201/druckbruecke/releases/latest/download/install.sh)"
+```
+
+Fehlt `curl`, vorher `apt install curl`. Der Dialog fragt nur nach dem HTTPS-Port (Standard 443) und ob `http://` auf
+HTTPS weiterleiten soll. Für automatisierte Installationen: `… install.sh)" install.sh --unattended`
+(weitere Optionen: `--port N`, `--no-redirect`, `--help`).
+
+### Nach der Installation
+
+1. Die angezeigte Adresse im Browser öffnen, z. B. `https://192.168.10.50`. Der Browser warnt einmal, weil das
+   Zertifikat selbst erzeugt ist – das ist erwartet. Wer sichergehen will, vergleicht den Fingerabdruck mit der
+   Ausgabe von `druckbruecke info` auf dem Server.
+2. **Einrichtungscode** eingeben und den ersten Administrator anlegen.
+3. Optional ein Zertifikat der Firmen-CA hinterlegen: *Verwaltung › HTTPS-Zertifikat* – als PFX-Datei (z. B. aus der
+   Windows-Zertifizierungsstelle) oder als PEM-Dateien. Es gilt sofort, ohne Neustart.
+
+### Betrieb
+
+| Aufgabe | Befehl (im Container bzw. auf dem Server) |
+|---|---|
+| Adresse, Einrichtungscode, Zertifikat anzeigen | `druckbruecke info` |
+| Auf die neueste Version aktualisieren | `druckbruecke-update` (vom Proxmox-Host: `pct exec <ID> -- druckbruecke-update`) |
+| Status und Protokoll | `systemctl status druckbruecke`, `journalctl -u druckbruecke` |
+| Administrator anlegen, Passwort zurücksetzen | `druckbruecke create-admin <name>`, `druckbruecke reset-password <name>` |
+| Entfernen (Daten bleiben) | `bash -c "$(curl -fsSL …/install.sh)" install.sh --uninstall` |
+| Vollständig entfernen | dasselbe mit `--uninstall --purge` |
+
+- **Updates** sichern vorher die Daten nach `/var/backups/druckbruecke` (die letzten drei bleiben). Startet die neue
+  Version nicht, stellt das Update automatisch die vorherige Version samt Daten wieder her.
+- **Daten**: `/var/lib/druckbruecke` – Datenbank, Treiber, Zertifikat und der Schlüssel `secret.key`, mit dem die
+  SSH-Schlüssel verschlüsselt sind. Auf Proxmox sichert ein normales Container-Backup (vzdump) alles.
+- **Einstellungen**: `/etc/druckbruecke/druckbruecke.env` (Umgebungsvariablen, siehe unten), danach
+  `systemctl restart druckbruecke`.
+- Der Dienst läuft als eigener Benutzer mit systemd-Härtung (schreibgeschütztes System außer dem Datenverzeichnis,
+  keine Zusatzrechte außer dem Öffnen der Ports 80/443).
+
+### Alternative: Docker
+
+Für Server, auf denen ohnehin Docker läuft. HTTPS stellt hier ein Reverse Proxy bereit.
 
 ```bash
 git clone https://github.com/felix13201/druckbruecke.git && cd druckbruecke
@@ -47,21 +112,12 @@ docker compose up -d --build
 docker compose logs druckbruecke | grep Einrichtungscode
 ```
 
-`secret.key` verschlüsselt die gespeicherten SSH-Schlüssel. Ohne diese Datei lassen sich die Schlüssel nach einer
-Wiederherstellung nicht mehr lesen – deshalb getrennt von den Daten sichern. Die Druckbrücke läuft im Container als
-Benutzer mit der UID 10001 und muss die Datei lesen können; ist sie nicht lesbar, bricht der Start mit einem Hinweis
-ab (`docker compose logs druckbruecke`). Unter Docker Desktop (Mac, Windows) genügt `chmod 600 secret.key`.
+Der Container läuft als Benutzer mit der UID 10001, mit schreibgeschütztem Dateisystem (beschreibbar nur `/data` und
+`/tmp`), ohne Zusatzrechte und mit begrenzten Protokolldateien. Unter Docker Desktop (Mac, Windows) genügt
+`chmod 600 secret.key`.
 
-Der Container läuft mit schreibgeschütztem Dateisystem (beschreibbar nur `/data` und `/tmp`), ohne Zusatzrechte
-(`cap_drop: ALL`, `no-new-privileges`) und mit begrenzten Protokolldateien.
-
-Anschließend im Browser die Adresse der Druckbrücke öffnen, den **Einrichtungscode** aus dem Protokoll eingeben und
-den ersten Administrator anlegen.
-
-### HTTPS über einen Reverse Proxy
-
-Die mitgelieferte `docker-compose.yml` bindet die Druckbrücke nur an `127.0.0.1:8080`. Davor gehört ein Reverse Proxy
-mit TLS, z. B. Caddy auf demselben Server:
+Die `docker-compose.yml` bindet die Druckbrücke nur an `127.0.0.1:8080`. Davor gehört ein Reverse Proxy mit TLS, z. B.
+Caddy auf demselben Server:
 
 ```
 druckbruecke.firma.local {
@@ -70,39 +126,51 @@ druckbruecke.firma.local {
 }
 ```
 
-Ebenso möglich: nginx, Traefik oder die WAF einer Sophos-Firewall. Ein Proxy auf demselben Host erscheint im Container
-mit der Adresse des Docker-Gateways; die Vorgabe `DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "gateway"` vertraut genau diesem.
-Läuft der Proxy auf einem anderen Rechner, dessen IP-Adresse eintragen. Nur dann erkennt die Druckbrücke HTTPS (Cookies
-mit `Secure`, HSTS) und die echte Client-IP für Protokoll und Anmeldeschutz.
+Ein Proxy auf demselben Host erscheint im Container mit der Adresse des Docker-Gateways; die Vorgabe
+`DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "gateway"` vertraut genau diesem. Läuft der Proxy auf einem anderen Rechner, dessen
+IP-Adresse eintragen. Nur dann erkennt die Druckbrücke HTTPS (Cookies mit `Secure`, HSTS) und die echte Client-IP.
 
-Für einen ersten Test im internen Netz ohne Proxy in `docker-compose.yml` `ports: ["8080:8080"]` und
-`DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "127.0.0.1"` verwenden.
+**Sicherung** (Container kurz anhalten; `secret.key` getrennt aufbewahren):
+
+```bash
+docker compose stop
+docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data:ro -v "$PWD":/backup \
+  druckbruecke czf /backup/druckbruecke-daten-$(date +%F).tar.gz -C /data .
+docker compose start
+```
+
+**Wiederherstellung** (mit derselben `secret.key`; `down -v` löscht die aktuellen Daten):
+
+```bash
+docker compose down -v
+docker compose create          # leeres Volume und Container anlegen, noch nicht starten
+docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data -v "$PWD":/backup \
+  druckbruecke xzf /backup/druckbruecke-daten-JJJJ-MM-TT.tar.gz -C /data
+docker compose start
+```
+
+**Update**: `git pull && docker compose up -d --build`. Befehle im Container: `docker compose exec druckbruecke
+druckbruecke info` usw.
 
 ### Einstellungen (Umgebungsvariablen)
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `DRUCKBRUECKE_DATA_DIR` | `/data` (Container) | Datenbank, Treiber, erzeugte Pakete |
-| `DRUCKBRUECKE_SECRET_KEY` / `…_SECRET_KEY_FILE` | Datei im Datenverzeichnis | Schlüssel für gespeicherte SSH-Schlüssel |
-| `DRUCKBRUECKE_HOST`, `DRUCKBRUECKE_PORT` | `0.0.0.0`, `8080` | Adresse des Webservers |
-| `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` | `127.0.0.1` (Compose: `gateway`) | Vertrauenswürdige Reverse Proxys: IP-Adressen, Netze (CIDR) oder `gateway` |
+| `DRUCKBRUECKE_DATA_DIR` | `/var/lib/druckbruecke` (Installer), `/data` (Docker) | Datenbank, Treiber, Zertifikat, Pakete |
+| `DRUCKBRUECKE_HOST`, `DRUCKBRUECKE_PORT` | `0.0.0.0`, `443` (Installer) bzw. `8080` | Adresse des Webservers |
+| `DRUCKBRUECKE_TLS` | `auto` (Installer), `off` (Docker) | `auto` = eingebautes HTTPS, `off` = HTTP hinter Reverse Proxy |
+| `DRUCKBRUECKE_HTTP_REDIRECT_PORT` | `80` (Installer), `0` | Port, der `http://` auf HTTPS weiterleitet (`0` = aus) |
+| `DRUCKBRUECKE_TLS_NAMES` | – | Zusätzliche Namen/IP-Adressen für das selbst erzeugte Zertifikat (kommagetrennt) |
+| `DRUCKBRUECKE_SECRET_KEY` / `…_SECRET_KEY_FILE` | Datei `secret.key` im Datenverzeichnis | Schlüssel für gespeicherte SSH-Schlüssel |
+| `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` | `127.0.0.1` (Docker: `gateway`) | Vertrauenswürdige Reverse Proxys: IP-Adressen, Netze (CIDR) oder `gateway` |
 | `DRUCKBRUECKE_COOKIE_SECURE` | `auto` | `auto`, `true` oder `false` |
 | `DRUCKBRUECKE_SESSION_IDLE_MINUTES` | `480` | Abmeldung nach Inaktivität |
 | `DRUCKBRUECKE_SESSION_MAX_HOURS` | `72` | Maximale Sitzungsdauer |
 | `DRUCKBRUECKE_MAX_UPLOAD_MB` | `2048` | Größte erlaubte Treiberdatei |
 | `DRUCKBRUECKE_JOB_WORKERS` | `4` | Parallele Aufträge (je Standort immer nacheinander) |
-| `TZ` | `UTC` (Compose: `Europe/Berlin`) | Zeitzone für Server- und Auftragsprotokolle |
+| `TZ` | Systemzeitzone (Docker: `Europe/Berlin`) | Zeitzone für Server- und Auftragsprotokolle |
 
 Ungültige Werte (z. B. ein zu kurzer Schlüssel oder keine Zahl) verhindern den Start mit einer klaren Meldung.
-
-### Ohne Docker
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install .
-DRUCKBRUECKE_DATA_DIR=/var/lib/druckbruecke .venv/bin/druckbruecke serve --host 0.0.0.0 --port 8080
-```
-
-Für EXE- und CAB-Treiber muss `7z` installiert sein (Debian: `p7zip-full`).
 
 ---
 
@@ -201,48 +269,26 @@ die Erfolgsdatei geschrieben hat – Hänger erscheinen in IServ als „fehlgesc
 
 ## Sicherheit
 
-- Webanwendung nur über HTTPS (Reverse Proxy) und nur im internen Netz/VPN erreichbar machen – sie hat root-Zugriff auf
-  die IServ-Server.
+- Die Druckbrücke nur im internen Netz/VPN erreichbar machen – sie hat root-Zugriff auf die IServ-Server.
+- HTTPS eingebaut (TLS 1.2 und neuer; selbst erzeugtes Zertifikat oder eigenes per Upload) oder über einen Reverse
+  Proxy (Docker); `http://` leitet auf HTTPS weiter.
 - Passwörter: scrypt; Sitzungen serverseitig, Cookie `HttpOnly` + `SameSite=Strict`, zusätzlich CSRF-Token;
   Konto-Sperre für 10 Minuten nach 5 Fehlversuchen, Begrenzung je IP-Adresse.
-- Ersteinrichtung nur mit dem Einrichtungscode aus dem Server-Protokoll.
+- Ersteinrichtung nur mit dem Einrichtungscode, den nur sieht, wer Zugriff auf den Server hat (Installer,
+  `druckbruecke info`, Server-Protokoll).
 - SSH-Schlüssel verschlüsselt (Fernet, Schlüssel aus `secret.key`), privat nie angezeigt; Hostschlüssel fest geprüft.
+- Dienst mit eigenem Benutzer und systemd-Härtung bzw. Container ohne Zusatzrechte mit schreibgeschütztem Dateisystem.
 - Auf dem IServ werden nur Pakete mit der Markierung `.druckbruecke` überschrieben oder gelöscht; alle Eingaben, die in
   Befehle einfließen, werden geprüft und maskiert.
 - Content-Security-Policy ohne Inline-Skripte, Größenbegrenzung aller Anfragen, alle Änderungen im Protokoll.
 
 ---
 
-## Betrieb
-
-**Sicherung**: das Datenvolume (`/data`: Datenbank, Treiber) und – getrennt davon – `secret.key`. Für eine
-konsistente Sicherung den Container kurz anhalten:
+## Weitere Befehle
 
 ```bash
-docker compose stop
-docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data:ro -v "$PWD":/backup \
-  druckbruecke:1.0.0 czf /backup/druckbruecke-daten-$(date +%F).tar.gz -C /data .
-docker compose start
-```
-
-**Wiederherstellung** (mit derselben `secret.key`; `down -v` löscht die aktuellen Daten):
-
-```bash
-docker compose down -v
-docker compose create          # leeres Volume und Container anlegen, noch nicht starten
-docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data -v "$PWD":/backup \
-  druckbruecke:1.0.0 xzf /backup/druckbruecke-daten-JJJJ-MM-TT.tar.gz -C /data
-docker compose start
-```
-
-**Update**: `git pull && docker compose up -d --build`. Datenbank-Migrationen laufen beim Start automatisch.
-
-**Kommandozeile** (im Container mit `docker compose exec druckbruecke …`):
-
-```bash
-druckbruecke create-admin <name>       # Administrator anlegen
-druckbruecke reset-password <name>     # Passwort setzen, Sperre aufheben
 druckbruecke scan <treiberordner>      # Modelle einer Treiber-INF anzeigen
+druckbruecke --help                    # alle Befehle
 ```
 
 **Aufräumen**: Beim Start werden abgelaufene Sitzungen, Aufträge älter als ein Jahr, Upload-Reste und verwaiste
@@ -254,6 +300,10 @@ Paketordner entfernt.
 
 | Meldung | Ursache / Abhilfe |
 |---|---|
+| Browser: „Verbindung ist nicht privat“ | Erwartet beim selbst erzeugten Zertifikat. Fingerabdruck mit `druckbruecke info` vergleichen; dauerhaft: Firmenzertifikat unter *Verwaltung › HTTPS-Zertifikat* hochladen |
+| Installer: „Programm konnte nicht eingerichtet werden“ | Kein Zugriff auf pypi.org/github.com – Firewall oder Proxy prüfen (`export https_proxy=http://proxy:3128` vor dem Aufruf) |
+| Proxmox: „Container hat kein Netzwerk“ | DHCP im Netz der Brücke? Bei fester IP Gateway und VLAN prüfen; Container bleibt zur Fehlersuche erhalten |
+| Installer: „Port 443 ist bereits belegt“ | Anderer Webserver auf dem System – mit `--port 8443` installieren oder den anderen Dienst beenden |
 | Container startet nicht: „Schlüsseldatei … nicht lesbar“ | `sudo chown 10001:10001 secret.key && sudo chmod 400 secret.key`, dann `docker compose up -d` |
 | Protokoll zeigt nur die Adresse des Docker-Gateways, Cookie ohne `Secure` | Reverse Proxy läuft nicht auf dem Docker-Host – seine IP in `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` eintragen |
 | Anmeldung als root abgelehnt | Öffentlichen Schlüssel der Druckbrücke in `/root/.ssh/authorized_keys` auf dem IServ eintragen |
@@ -270,13 +320,28 @@ Paketordner entfernt.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest                                   # Tests (inkl. lokalem SSH-Testserver)
+.venv/bin/pytest                                   # Tests (inkl. lokalem SSH-Testserver und TLS)
 DRUCKBRUECKE_DATA_DIR=./data .venv/bin/druckbruecke serve
+DRUCKBRUECKE_DATA_DIR=./data DRUCKBRUECKE_TLS=auto .venv/bin/druckbruecke serve --port 8443   # mit HTTPS
 ```
+
+### Release veröffentlichen
+
+```bash
+scripts/release.sh                                 # dist/: Programmpaket, install.sh, proxmox.sh, latest.txt, SHA256SUMS
+gh release create v1.1.0 dist/* --title "Druckbrücke 1.1.0" --notes "…"
+```
+
+Die Installer laden `latest.txt` und das Programmpaket von
+`https://github.com/felix13201/druckbruecke/releases/latest/download` und prüfen die SHA-256-Prüfsumme. Das funktioniert
+nur, wenn die Release-Dateien öffentlich abrufbar sind (öffentliches Repository oder eigenes öffentliches
+Release-Repository). Ein anderer Ort lässt sich in `BASE_URL` am Anfang beider Skripte eintragen oder beim Aufruf mit
+`DRUCKBRUECKE_BASE_URL=…` setzen.
 
 ```
 druckbruecke/
   app.py, cli.py           Webanwendung (FastAPI), Kommandozeile
+  server.py, tls.py        Webserver mit eingebautem HTTPS, HTTP-Weiterleitung, Zertifikate
   api/                     REST-API: Sitzung, Verwaltung, Standorte, Treiber, Drucker, Aufträge
   core.py, jobs.py         Abläufe (Hochladen, Zuweisen, Löschen) als Hintergrundaufträge
   auth.py, security.py     Anmeldung, Sitzungen, Rollen, Passwörter, Verschlüsselung, SSH-Schlüssel
@@ -285,6 +350,8 @@ druckbruecke/
   builder.py, printers.py  Paketerzeugung (opsi-Format), Druckerdefinitionen
   client/                  PowerShell-Skripte für die Windows-Rechner
   web/                     Oberfläche (HTML/CSS/JavaScript-Module, ohne Build-Schritt)
+installer/                 install.sh (Debian/Ubuntu), proxmox.sh (Container auf Proxmox VE)
+scripts/release.sh         Release-Dateien bauen
 tests/                     pytest
 ```
 

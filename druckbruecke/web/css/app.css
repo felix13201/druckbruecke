@@ -230,6 +230,12 @@ textarea { resize: vertical; min-height: 80px; }
 textarea.mono { font-family: var(--mono); font-size: 12px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input[readonly] { background: var(--surface-2); color: var(--text-2); }
+input[type=file] { width: 100%; min-width: 0; font: inherit; font-size: 13px; color: var(--text-2); padding: 6px;
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+input[type=file]::file-selector-button { font: inherit; margin-right: 10px; padding: 6px 12px; border-radius: 6px;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; }
+input[type=file]:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field.invalid input[type=file] { border-color: var(--danger); }
 .check-row { display: flex; gap: 8px; align-items: flex-start; font-weight: 450; cursor: pointer; }
 .check-row input { margin-top: 3px; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); }

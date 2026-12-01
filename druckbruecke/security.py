@@ -59,6 +59,19 @@ def new_token(nbytes: int = 32) -> str:
     return secrets.token_urlsafe(nbytes)
 
 
+SETUP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # ohne leicht verwechselbare Zeichen (0/O, 1/I/L)
+
+
+def new_setup_code() -> str:
+    """Einrichtungscode zum Abtippen von der Konsole, z. B. K7QM-4XPA-HR2D-9WTE (ca. 79 Bit)."""
+    raw = "".join(secrets.choice(SETUP_ALPHABET) for _ in range(16))
+    return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def normalize_setup_code(code: str) -> str:
+    return "".join(ch for ch in code.upper() if ch.isalnum())
+
+
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 

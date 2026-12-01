@@ -49,6 +49,7 @@ def test_missing_and_short_secret(tmp_path, monkeypatch):
     ("MAX_UPLOAD_MB", "viel", "ganze Zahl"),
     ("JOB_WORKERS", "0", "mindestens 1"),
     ("COOKIE_SECURE", "vielleicht", "auto, true oder false"),
+    ("TLS", "ja", "off oder auto"),
 ])
 def test_invalid_values(tmp_path, monkeypatch, name, value, message):
     monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", GOOD_KEY)
@@ -85,3 +86,16 @@ def test_forwarded_allow_ips_resolves_gateway(tmp_path):
         forwarded_allow_ips("gateway", str(tmp_path / "fehlt"))
     with pytest.raises(ConfigError, match="keine IP-Adresse"):
         forwarded_allow_ips("proxy.firma.local", str(routes))
+
+
+def test_tls_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", GOOD_KEY)
+    assert load_settings(tmp_path).tls == "off"
+    monkeypatch.setenv("DRUCKBRUECKE_TLS", "auto")
+    monkeypatch.setenv("DRUCKBRUECKE_TLS_NAMES", "druck.schule.local, 10.0.0.5")
+    monkeypatch.setenv("DRUCKBRUECKE_HTTP_REDIRECT_PORT", "80")
+    s = load_settings(tmp_path)
+    assert (s.tls, s.tls_names, s.http_redirect_port) == ("auto", ("druck.schule.local", "10.0.0.5"), 80)
+    monkeypatch.setenv("DRUCKBRUECKE_HTTP_REDIRECT_PORT", "70000")
+    with pytest.raises(ConfigError, match="höchstens 65535"):
+        load_settings(tmp_path)

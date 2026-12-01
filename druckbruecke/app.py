@@ -13,13 +13,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.requests import ClientDisconnect
 
 from . import APP_NAME, __version__
-from .api import ApiError, activity, admin, drivers, printers, session, sites
+from .api import ApiError, activity, admin, drivers, printers, session, sites, tls as tls_api
 from .auth import AuthError
 from .builder import BuildError
 from .config import Settings, load_settings
 from .core import Conflict, Core, NotFound
 from .iserv import HostKeyMismatch, HostKeyUnknown, IServError
 from .library import LibraryError
+from .tls import TlsError, TlsManager
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 log = logging.getLogger("druckbruecke")
@@ -90,7 +91,7 @@ class BodyLimitMiddleware:
         await self.app(scope, limited_receive, tracking_send)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, tls: TlsManager | None = None) -> FastAPI:
     settings = settings or load_settings()
 
     @asynccontextmanager
@@ -104,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title=APP_NAME, version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None,
                   openapi_url=None)
+    app.state.tls = tls
     app.add_middleware(BodyLimitMiddleware, default_limit=1024 * 1024,
                        upload_limit=settings.max_upload_mb * 1024 * 1024)
 
@@ -140,6 +142,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(LibraryError)
     async def _library_error(request: Request, exc: LibraryError):
         return _error(400, str(exc), code="driver")
+
+    @app.exception_handler(TlsError)
+    async def _tls_error(request: Request, exc: TlsError):
+        return _error(400, str(exc), code="tls")
 
     @app.exception_handler(BuildError)
     async def _build_error(request: Request, exc: BuildError):
@@ -185,7 +191,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     # ------------------------------------------------------------------ Routen
-    for module in (session, admin, sites, drivers, printers, activity):
+    for module in (session, admin, sites, drivers, printers, activity, tls_api):
         app.include_router(module.router, prefix="/api")
 
     @app.get("/healthz", include_in_schema=False)

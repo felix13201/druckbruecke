@@ -24,6 +24,7 @@ const ROUTES = [
   ["/verwaltung/benutzer", () => import("./pages/admin.js"), "users", true],
   ["/verwaltung/schluessel", () => import("./pages/admin.js"), "keys", true],
   ["/verwaltung/einstellungen", () => import("./pages/admin.js"), "settings", true],
+  ["/verwaltung/zertifikat", () => import("./pages/admin.js"), "certificate", true],
   ["/konto", () => import("./pages/account.js"), "account"],
 ];
 
@@ -38,6 +39,7 @@ const NAV = [
 const ADMIN_NAV = [
   { href: "#/verwaltung/benutzer", label: "Benutzer", icon: icon.users, match: /^\/verwaltung\/benutzer/ },
   { href: "#/verwaltung/schluessel", label: "SSH-Schlüssel", icon: icon.key, match: /^\/verwaltung\/schluessel/ },
+  { href: "#/verwaltung/zertifikat", label: "HTTPS-Zertifikat", icon: icon.shield, match: /^\/verwaltung\/zertifikat/ },
   { href: "#/verwaltung/einstellungen", label: "Einstellungen", icon: icon.settings, match: /^\/verwaltung\/einstellungen/ },
 ];
 

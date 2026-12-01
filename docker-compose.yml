@@ -13,7 +13,7 @@ name: druckbruecke
 services:
   druckbruecke:
     build: .
-    image: druckbruecke:1.0.0
+    image: druckbruecke
     container_name: druckbruecke
     restart: unless-stopped
     environment:

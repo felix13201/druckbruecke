@@ -23,6 +23,17 @@ class Settings:
     session_max_hours: int
     max_upload_mb: int
     job_workers: int
+    tls: str = "off"  # "off" (HTTP, z. B. hinter Reverse Proxy) | "auto" (eingebautes HTTPS)
+    tls_names: tuple[str, ...] = ()  # zusätzliche Namen/IP-Adressen für das selbst erzeugte Zertifikat
+    http_redirect_port: int = 0  # 0 = keine Weiterleitung von HTTP auf HTTPS
+
+    @property
+    def tls_dir(self) -> Path:
+        return self.data_dir / "tls"
+
+    @property
+    def setup_code_file(self) -> Path:
+        return self.data_dir / "einrichtungscode.txt"
 
     @property
     def db_path(self) -> Path:
@@ -45,7 +56,7 @@ class ConfigError(Exception):
     """Fehler in der Konfiguration, der den Start verhindert (verständliche Meldung statt Traceback)."""
 
 
-def _int(name: str, default: int, minimum: int = 1) -> int:
+def _int(name: str, default: int, minimum: int = 1, maximum: int | None = None) -> int:
     raw = _env(name)
     if raw is None or not raw.strip():
         return default
@@ -55,6 +66,8 @@ def _int(name: str, default: int, minimum: int = 1) -> int:
         raise ConfigError(f"DRUCKBRUECKE_{name} muss eine ganze Zahl sein, nicht „{raw}“.") from None
     if value < minimum:
         raise ConfigError(f"DRUCKBRUECKE_{name} muss mindestens {minimum} sein.")
+    if maximum is not None and value > maximum:
+        raise ConfigError(f"DRUCKBRUECKE_{name} darf höchstens {maximum} sein.")
     return value
 
 
@@ -159,6 +172,10 @@ def load_settings(data_dir: str | os.PathLike | None = None) -> Settings:
     cookie_secure = (_env("COOKIE_SECURE", "auto") or "auto").strip().lower()
     if cookie_secure not in ("auto", "true", "false"):
         raise ConfigError(f"DRUCKBRUECKE_COOKIE_SECURE muss auto, true oder false sein, nicht „{cookie_secure}“.")
+    tls = (_env("TLS", "off") or "off").strip().lower()
+    if tls not in ("off", "auto"):
+        raise ConfigError(f"DRUCKBRUECKE_TLS muss off oder auto sein, nicht „{tls}“.")
+    tls_names = tuple(n.strip() for n in (_env("TLS_NAMES", "") or "").split(",") if n.strip())
     return Settings(
         data_dir=base,
         secret_key=_load_secret(base),
@@ -167,4 +184,7 @@ def load_settings(data_dir: str | os.PathLike | None = None) -> Settings:
         session_max_hours=_int("SESSION_MAX_HOURS", 72),
         max_upload_mb=_int("MAX_UPLOAD_MB", 2048),
         job_workers=_int("JOB_WORKERS", 4),
+        tls=tls,
+        tls_names=tls_names,
+        http_redirect_port=_int("HTTP_REDIRECT_PORT", 0, minimum=0, maximum=65535) if tls == "auto" else 0,
     )

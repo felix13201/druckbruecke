@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from .iserv import IServClient, IServError
 from .jobs import JobRunner
 from .library import DriverLibrary
 from .printers import from_row, port_name
-from .security import SecretBox, new_token
+from .security import SecretBox, new_setup_code
 
 log = logging.getLogger("druckbruecke")
 
@@ -48,9 +49,32 @@ class Core:
         self.housekeeping()
         self.setup_token: str | None = None
         if not self.db.scalar("SELECT COUNT(*) FROM users"):
-            self.setup_token = new_token(12)
+            self.setup_token = self._load_setup_token()
             log.warning("Noch kein Benutzer vorhanden. Einrichtungscode für den ersten Administrator: %s",
                         self.setup_token)
+        else:
+            self.settings.setup_code_file.unlink(missing_ok=True)
+
+    def _load_setup_token(self) -> str:
+        """Einrichtungscode bis zur Ersteinrichtung gleich lassen (auch über Neustarts) und in einer Datei ablegen,
+        damit Installer und `druckbruecke info` ihn anzeigen können."""
+        path = self.settings.setup_code_file
+        try:
+            token = path.read_text(encoding="ascii").strip()
+            if len(token) >= 12:
+                return token
+        except (OSError, UnicodeDecodeError):
+            pass
+        token = new_setup_code()
+        path.unlink(missing_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write(token + "\n")
+        return token
+
+    def finish_setup(self) -> None:
+        self.setup_token = None
+        self.settings.setup_code_file.unlink(missing_ok=True)
 
     def close(self) -> None:
         self.jobs.shutdown()

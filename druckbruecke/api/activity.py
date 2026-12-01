@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from ..auth import Principal, current, get_core
 from ..core import Core, job_row
@@ -60,8 +60,16 @@ def audit_log(limit: int = Query(100, ge=1, le=1000), before: int | None = None,
 
 
 @router.get("/dashboard")
-def dashboard(principal: Principal = Depends(current), core: Core = Depends(get_core)):
+def dashboard(request: Request, principal: Principal = Depends(current), core: Core = Depends(get_core)):
     db = core.db
+    certificate = None
+    tls = request.app.state.tls
+    if tls is not None and principal.user["role"] == "admin":
+        try:
+            info = tls.info()
+            certificate = {"generated": info["generated"], "daysLeft": info["daysLeft"]}
+        except Exception:  # noqa: BLE001 – Hinweis ist optional
+            certificate = None
     counts = {
         "sites": db.scalar("SELECT COUNT(*) FROM sites"),
         "printers": db.scalar("SELECT COUNT(*) FROM printers"),
@@ -85,6 +93,7 @@ def dashboard(principal: Principal = Depends(current), core: Core = Depends(get_
                    "printerCount": s["printers"]} for s in sites],
         "jobs": [job_row(j) for j in jobs],
         "audit": audit,
+        "certificate": certificate,
         "setupHints": {
             "noKeys": not db.scalar("SELECT COUNT(*) FROM ssh_keys"),
             "noSites": not counts["sites"],

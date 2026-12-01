@@ -13,7 +13,7 @@ from ..auth import (COOKIE_NAME, Principal, authenticate, client_ip, cookie_secu
                     delete_session, get_core, load_session, public_user)
 from ..core import Core
 from ..db import now
-from ..security import hash_password, password_problem, verify_password
+from ..security import hash_password, normalize_setup_code, password_problem, verify_password
 from . import ApiError
 
 router = APIRouter()
@@ -58,7 +58,7 @@ def session_info(request: Request, core: Core = Depends(get_core)):
 def setup(body: SetupIn, request: Request, response: Response, core: Core = Depends(get_core)):
     if core.setup_token is None or core.db.scalar("SELECT COUNT(*) FROM users"):
         raise ApiError("Die Einrichtung ist bereits abgeschlossen.", 409, code="setup_done")
-    if not secrets.compare_digest(body.token.strip(), core.setup_token):
+    if not secrets.compare_digest(normalize_setup_code(body.token), normalize_setup_code(core.setup_token)):
         raise ApiError("Der Einrichtungscode ist falsch. Er steht im Protokoll des Servers.", 403,
                        {"token": "Code stimmt nicht."})
     if not USERNAME_RE.match(body.username.strip()):
@@ -71,7 +71,7 @@ def setup(body: SetupIn, request: Request, response: Response, core: Core = Depe
         "INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at, last_login_at) "
         "VALUES (?, ?, ?, 'admin', ?, ?, ?)",
         (body.username.strip(), body.displayName.strip(), hash_password(body.password), ts, ts, ts))
-    core.setup_token = None
+    core.finish_setup()
     user = core.db.one("SELECT * FROM users WHERE id = ?", (user_id,))
     core.audit(user, "setup", "user", user_id, "Ersteinrichtung: Administrator angelegt", ip=client_ip(request))
     token, csrf = create_session(core, user_id, request)

@@ -20,6 +20,7 @@ export async function render({ el, app, onCleanup, isCurrent }) {
       <div class="page-actions"><a class="btn primary" href="#/drucker/neu">${icon.plus} Neuer Drucker</a></div>
     </div>
 
+    ${certNotice(data.certificate)}
     ${showChecklist ? html`
       <div class="card"><div class="card-head"><div><h2>Erste Schritte</h2><div class="sub">In vier Schritten zum ersten verteilten Drucker</div></div></div>
         <div class="card-body"><ol class="checklist">
@@ -71,6 +72,20 @@ export async function render({ el, app, onCleanup, isCurrent }) {
   };
   el.addEventListener("click", go);
   onCleanup(() => el.removeEventListener("click", go));
+}
+
+function certNotice(cert) {
+  if (!cert) return "";
+  if (cert.generated) {
+    return html`<div class="alert info">${icon.shield}<div><strong>HTTPS mit selbst erzeugtem Zertifikat.</strong>
+      Browser zeigen deshalb eine Warnung. Mit einem Zertifikat eurer Firmen-CA verschwindet sie.
+      <a href="#/verwaltung/zertifikat">Zertifikat hinterlegen</a></div></div><br>`;
+  }
+  if (cert.daysLeft < 30) {
+    return html`<div class="alert ${cert.daysLeft < 7 ? "danger" : "warn"}">${icon.alert}<div><strong>${cert.daysLeft < 0 ? "Das HTTPS-Zertifikat ist abgelaufen." : `Das HTTPS-Zertifikat läuft in ${fmt.plural(cert.daysLeft, "Tag", "Tagen")} ab.`}</strong>
+      <a href="#/verwaltung/zertifikat">Neues Zertifikat hochladen</a></div></div><br>`;
+  }
+  return "";
 }
 
 function kpi(label, value, href, hint, warn = false) {
