@@ -12,8 +12,8 @@ from pathlib import Path
 import paramiko
 import pytest
 
-from druckbruecke.iserv import HostKeyMismatch, HostKeyUnknown, IServClient, IServError
-from druckbruecke.security import generate_ed25519
+from servdriver.iserv import HostKeyMismatch, HostKeyUnknown, IServClient, IServError
+from servdriver.security import generate_ed25519
 
 
 class _Server(paramiko.ServerInterface):

@@ -4,9 +4,9 @@ import json
 import re
 from pathlib import Path
 
-from druckbruecke.builder import PackageBuilder, driver_product_id
-from druckbruecke.printers import normalize, port_name, product_id_for, valid_address
-from druckbruecke.text import slugify
+from servdriver.builder import PackageBuilder, driver_product_id
+from servdriver.printers import normalize, port_name, product_id_for, valid_address
+from servdriver.text import slugify
 
 from conftest import driver_zip_bytes
 
@@ -56,7 +56,7 @@ def test_build_packages_match_iserv_rules(api, world):
     assert drv["productId"] == "druckertreiber-muster-ag-muster" and prn["productId"] == "drucker-r101"
 
     d = Path(drv["path"])
-    for rel in ("control", "install.ins", "remove.ins", "logo.png", ".druckbruecke", "client/driver.json",
+    for rel in ("control", "install.ins", "remove.ins", "logo.png", ".servdriver", "client/driver.json",
                 "client/Install-Driver.ps1", "client/PrinterDeploy.psm1", "driver/muster.inf", "driver/muster.cat",
                 "driver/amd64/muster.dll"):
         assert (d / rel).is_file(), rel
@@ -93,12 +93,12 @@ def test_package_version_only_changes_with_content(api, world):
     server = {first["printerPackage"]: {"packageVersion": 7, "contentHash": "anders"}}
     bumped = builder.build({**p, "address": "10.0.1.52"}, server=server)
     assert bumped["packages"][1]["packageVersion"] == 8
-    marker = json.loads((Path(bumped["packages"][1]["path"]) / ".druckbruecke").read_text())
+    marker = json.loads((Path(bumped["packages"][1]["path"]) / ".servdriver").read_text())
     same = builder.build({**p, "address": "10.0.1.52"}, server={first["printerPackage"]: marker})
     assert same["packages"][1]["needsUpload"] is False
 
 
 def test_client_scripts_are_ascii():
-    folder = Path(__file__).resolve().parents[1] / "druckbruecke" / "client"
+    folder = Path(__file__).resolve().parents[1] / "servdriver" / "client"
     for path in folder.iterdir():
         path.read_bytes().decode("ascii")

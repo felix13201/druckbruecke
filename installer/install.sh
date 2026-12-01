@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Druckbrücke – Installation, Update und Deinstallation auf Debian 12/13 oder Ubuntu 24.04
+# ServDriver – Installation, Update und Deinstallation auf Debian 12/13 oder Ubuntu 24.04
 #
-#   bash -c "$(curl -fsSL https://github.com/felix13201/druckbruecke/releases/latest/download/install.sh)"
+#   bash -c "$(curl -fsSL https://github.com/felix13201/servdriver/releases/latest/download/install.sh)"
 #
 # Optionen:
 #   --unattended        ohne Rückfragen mit Standardwerten
@@ -14,18 +14,18 @@
 set -Eeuo pipefail
 export LC_ALL=C.UTF-8
 
-BASE_URL="${DRUCKBRUECKE_BASE_URL:-https://github.com/felix13201/druckbruecke/releases/latest/download}"
-APP_NAME="Druckbrücke"
-APP_DIR=/opt/druckbruecke
-DATA_DIR=/var/lib/druckbruecke
-CONF_DIR=/etc/druckbruecke
-ENV_FILE=$CONF_DIR/druckbruecke.env
+BASE_URL="${SERVDRIVER_BASE_URL:-https://github.com/felix13201/servdriver/releases/latest/download}"
+APP_NAME="ServDriver"
+APP_DIR=/opt/servdriver
+DATA_DIR=/var/lib/servdriver
+CONF_DIR=/etc/servdriver
+ENV_FILE=$CONF_DIR/servdriver.env
 INSTALLER_CONF=$CONF_DIR/installer.conf
-UNIT_FILE=/etc/systemd/system/druckbruecke.service
-BACKUP_DIR=/var/backups/druckbruecke
-LOG_FILE=/var/log/druckbruecke-installer.log
-SVC_USER=druckbruecke
-TITLE="Druckbrücke"
+UNIT_FILE=/etc/systemd/system/servdriver.service
+BACKUP_DIR=/var/backups/servdriver
+LOG_FILE=/var/log/servdriver-installer.log
+SVC_USER=servdriver
+TITLE="ServDriver"
 
 UNATTENDED=0 MODE="" PURGE=0 FORCE=0 SOURCE="" PORT="" REDIRECT=""
 WORK="" CURRENT_VERSION="" NEW_VERSION="" WHEEL="" NEW_DIR="" PREV_TARGET=""
@@ -66,7 +66,7 @@ msgbox() { whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen
 # ---------------------------------------------------------------- Prüfungen
 usage() {
   cat <<'TEXT'
-Druckbrücke – Installation, Update und Deinstallation (Debian 12/13, Ubuntu 24.04)
+ServDriver – Installation, Update und Deinstallation (Debian 12/13, Ubuntu 24.04)
 
   --unattended        ohne Rückfragen mit Standardwerten
   --update            vorhandene Installation aktualisieren
@@ -102,7 +102,7 @@ parse_args() {
 
 check_system() {
   [ "$(id -u)" = 0 ] || die "Bitte als root ausführen (z. B. mit sudo)."
-  [ -d /run/systemd/system ] || die "Dieses System läuft nicht mit systemd – die Druckbrücke braucht systemd."
+  [ -d /run/systemd/system ] || die "Dieses System läuft nicht mit systemd – ServDriver braucht systemd."
   # shellcheck disable=SC1091
   . /etc/os-release
   case "${ID:-}:${VERSION_ID:-}" in
@@ -119,8 +119,8 @@ check_system() {
 port_in_use() { ss -H -ltn "sport = :$1" 2>/dev/null | grep -q .; }
 
 installed_version() {
-  if [ -x "$APP_DIR/current/bin/druckbruecke" ]; then
-    "$APP_DIR/current/bin/druckbruecke" --version 2>/dev/null | awk '{print $NF}'
+  if [ -x "$APP_DIR/current/bin/servdriver" ]; then
+    "$APP_DIR/current/bin/servdriver" --version 2>/dev/null | awk '{print $NF}'
   fi
 }
 
@@ -130,18 +130,18 @@ env_value() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; 
 fetch() { curl -fsSL --retry 3 --connect-timeout 15 "$1" -o "$2"; }
 
 resolve_package() {
-  WORK=$(mktemp -d /tmp/druckbruecke-install.XXXXXX)
+  WORK=$(mktemp -d /tmp/servdriver-install.XXXXXX)
   if [ -n "$SOURCE" ]; then
     local name
     name=$(basename "${SOURCE%%\?*}")
-    [[ "$name" == druckbruecke-*.whl ]] || die "--source muss auf ein Paket druckbruecke-<version>-….whl zeigen."
+    [[ "$name" == servdriver-*.whl ]] || die "--source muss auf ein Paket servdriver-<version>-….whl zeigen."
     if [[ "$SOURCE" =~ ^https?:// ]]; then fetch "$SOURCE" "$WORK/$name"; else cp "$SOURCE" "$WORK/$name"; fi
     WHEEL="$WORK/$name"
   else
     fetch "$BASE_URL/latest.txt" "$WORK/latest.txt" || die "Die Versionsliste unter $BASE_URL ist nicht erreichbar."
     local sum name
     read -r sum name <"$WORK/latest.txt"
-    [[ "$name" == druckbruecke-*.whl && "$sum" =~ ^[0-9a-f]{64}$ ]] || die "Die Versionsliste ist ungültig."
+    [[ "$name" == servdriver-*.whl && "$sum" =~ ^[0-9a-f]{64}$ ]] || die "Die Versionsliste ist ungültig."
     fetch "$BASE_URL/$name" "$WORK/$name" || die "Das Programmpaket $name konnte nicht geladen werden."
     (cd "$WORK" && echo "$sum  $name" | sha256sum -c --quiet -) >>"$LOG_FILE" 2>&1 \
       || die "Prüfsumme des Programmpakets stimmt nicht – Download beschädigt oder manipuliert."
@@ -153,7 +153,7 @@ resolve_package() {
 # ---------------------------------------------------------------- Dialoge
 dialogs_install() {
   interactive || return 0
-  ask_yesno "Installation" "Die $APP_NAME $NEW_VERSION wird auf diesem Server installiert.
+  ask_yesno "Installation" "$APP_NAME $NEW_VERSION wird auf diesem Server installiert.
 
 Sie läuft als eigener Dienst mit HTTPS. Danach richtest du alles Weitere im Browser ein.
 
@@ -163,7 +163,7 @@ Fortfahren?" "Installieren" "Abbrechen" || { echo "Abgebrochen."; exit 0; }
     "Standard" "HTTPS auf Port ${PORT:-443}, HTTP leitet automatisch weiter" \
     "Erweitert" "Port und Weiterleitung selbst festlegen" 3>&1 1>&2 2>&3) || { echo "Abgebrochen."; exit 0; }
   if [ "$choice" = "Erweitert" ]; then
-    PORT=$(whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --inputbox "HTTPS-Port der Druckbrücke:" 9 60 "${PORT:-443}" 3>&1 1>&2 2>&3) || exit 0
+    PORT=$(whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --inputbox "HTTPS-Port von ServDriver:" 9 60 "${PORT:-443}" 3>&1 1>&2 2>&3) || exit 0
     [[ "$PORT" =~ ^[0-9]+$ && "$PORT" -ge 1 && "$PORT" -le 65535 ]] || die "Ungültiger Port: $PORT"
     if whiptail --title "$TITLE" --yes-button "Ja" --no-button "Nein" --yesno "Aufrufe über http:// (Port 80) automatisch auf HTTPS weiterleiten?" 9 72; then
       REDIRECT=1
@@ -175,12 +175,12 @@ Fortfahren?" "Installieren" "Abbrechen" || { echo "Abgebrochen."; exit 0; }
 
 dialogs_update() {
   interactive || return 0
-  local text="Installiert ist die $APP_NAME $CURRENT_VERSION, verfügbar ist $NEW_VERSION.
+  local text="Installiert ist $APP_NAME $CURRENT_VERSION, verfügbar ist $NEW_VERSION.
 
 Vor dem Update wird eine Sicherung der Daten angelegt. Schlägt das Update fehl, wird der vorherige Stand automatisch wiederhergestellt.
 
 Jetzt aktualisieren?"
-  [ "$CURRENT_VERSION" = "$NEW_VERSION" ] && text="Die $APP_NAME $CURRENT_VERSION ist bereits aktuell.
+  [ "$CURRENT_VERSION" = "$NEW_VERSION" ] && text="$APP_NAME $CURRENT_VERSION ist bereits aktuell.
 
 Trotzdem neu installieren?"
   ask_yesno "Update" "$text" "Aktualisieren" "Abbrechen" || { echo "Abgebrochen."; exit 0; }
@@ -213,18 +213,18 @@ create_user_and_dirs() {
 write_config() {
   if [ ! -f "$ENV_FILE" ]; then
     cat >"$ENV_FILE" <<EOF
-# Druckbrücke – Einstellungen (nach Änderungen: systemctl restart druckbruecke)
-DRUCKBRUECKE_DATA_DIR=$DATA_DIR
-DRUCKBRUECKE_HOST=0.0.0.0
-DRUCKBRUECKE_PORT=${PORT:-443}
-DRUCKBRUECKE_TLS=auto
-DRUCKBRUECKE_HTTP_REDIRECT_PORT=$([ "${REDIRECT:-1}" = 1 ] && echo 80 || echo 0)
-DRUCKBRUECKE_FORWARDED_ALLOW_IPS=127.0.0.1
+# ServDriver – Einstellungen (nach Änderungen: systemctl restart servdriver)
+SERVDRIVER_DATA_DIR=$DATA_DIR
+SERVDRIVER_HOST=0.0.0.0
+SERVDRIVER_PORT=${PORT:-443}
+SERVDRIVER_TLS=auto
+SERVDRIVER_HTTP_REDIRECT_PORT=$([ "${REDIRECT:-1}" = 1 ] && echo 80 || echo 0)
+SERVDRIVER_FORWARDED_ALLOW_IPS=127.0.0.1
 EOF
   else
     # Bei Updates nur gewünschte Änderungen übernehmen, sonst Einstellungen unverändert lassen
-    [ -n "$PORT" ] && sed -i "s/^DRUCKBRUECKE_PORT=.*/DRUCKBRUECKE_PORT=$PORT/" "$ENV_FILE"
-    [ "$REDIRECT" = 0 ] && sed -i "s/^DRUCKBRUECKE_HTTP_REDIRECT_PORT=.*/DRUCKBRUECKE_HTTP_REDIRECT_PORT=0/" "$ENV_FILE"
+    [ -n "$PORT" ] && sed -i "s/^SERVDRIVER_PORT=.*/SERVDRIVER_PORT=$PORT/" "$ENV_FILE"
+    [ "$REDIRECT" = 0 ] && sed -i "s/^SERVDRIVER_HTTP_REDIRECT_PORT=.*/SERVDRIVER_HTTP_REDIRECT_PORT=0/" "$ENV_FILE"
     true
   fi
   chown "root:$SVC_USER" "$ENV_FILE"
@@ -240,7 +240,7 @@ build_venv() {
   NEW_DIR="$APP_DIR/versions/$NEW_VERSION-$(date +%Y%m%d%H%M%S)"
   run python3 -m venv "$NEW_DIR"
   if ! run "$NEW_DIR/bin/pip" install --no-cache-dir --disable-pip-version-check "$WHEEL" \
-      || ! "$NEW_DIR/bin/druckbruecke" --version >>"$LOG_FILE" 2>&1; then
+      || ! "$NEW_DIR/bin/servdriver" --version >>"$LOG_FILE" 2>&1; then
     rm -rf "$NEW_DIR"
     die "Das Programm konnte nicht eingerichtet werden (Internetzugang zu pypi.org nötig). Details: $LOG_FILE"
   fi
@@ -266,8 +266,8 @@ prune_versions() {
 write_service() {
   cat >"$UNIT_FILE" <<EOF
 [Unit]
-Description=Druckbrücke – Drucker für die IServ-Softwareverteilung
-Documentation=https://github.com/felix13201/druckbruecke
+Description=ServDriver – Drucker für die IServ-Softwareverteilung
+Documentation=https://github.com/felix13201/servdriver
 After=network-online.target
 Wants=network-online.target
 
@@ -276,7 +276,7 @@ Type=simple
 User=$SVC_USER
 Group=$SVC_USER
 EnvironmentFile=$ENV_FILE
-ExecStart=$APP_DIR/current/bin/druckbruecke serve
+ExecStart=$APP_DIR/current/bin/servdriver serve
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=20
@@ -302,40 +302,42 @@ LockPersonality=yes
 WantedBy=multi-user.target
 EOF
 
-  cat >/usr/local/bin/druckbruecke <<EOF
+  cat >/usr/local/bin/servdriver <<EOF
 #!/bin/sh
-# Druckbrücke-Befehle mit der Konfiguration und als Benutzer des Dienstes ausführen
+# ServDriver-Befehle mit der Konfiguration und als Benutzer des Dienstes ausführen
 set -a; . $ENV_FILE; set +a
-if [ "\$(id -u)" = 0 ]; then exec runuser -u $SVC_USER -- $APP_DIR/current/bin/druckbruecke "\$@"; fi
-exec $APP_DIR/current/bin/druckbruecke "\$@"
+if [ "\$(id -u)" = 0 ]; then exec runuser -u $SVC_USER -- $APP_DIR/current/bin/servdriver "\$@"; fi
+exec $APP_DIR/current/bin/servdriver "\$@"
 EOF
-  cat >/usr/local/bin/druckbruecke-update <<EOF
+  cat >/usr/local/bin/servdriver-update <<EOF
 #!/bin/sh
-# Druckbrücke auf die neueste Version aktualisieren (vorher wird gesichert)
+# ServDriver auf die neueste Version aktualisieren (vorher wird gesichert)
 set -e
 . $INSTALLER_CONF
-exec bash -c "\$(curl -fsSL "\$BASE_URL/install.sh")" druckbruecke-update --update "\$@"
+# Gespeicherten Download-Ort an install.sh weitergeben (einmalig überschreibbar mit SERVDRIVER_BASE_URL=…)
+export SERVDRIVER_BASE_URL="\${SERVDRIVER_BASE_URL:-\$BASE_URL}"
+exec bash -c "\$(curl -fsSL "\$SERVDRIVER_BASE_URL/install.sh")" servdriver-update --update "\$@"
 EOF
-  chmod 0755 /usr/local/bin/druckbruecke /usr/local/bin/druckbruecke-update
+  chmod 0755 /usr/local/bin/servdriver /usr/local/bin/servdriver-update
 
   if [ -d /etc/update-motd.d ]; then
-    cat >/etc/update-motd.d/60-druckbruecke <<'EOF'
+    cat >/etc/update-motd.d/60-servdriver <<'EOF'
 #!/bin/sh
-. /etc/druckbruecke/druckbruecke.env 2>/dev/null || exit 0
+. /etc/servdriver/servdriver.env 2>/dev/null || exit 0
 ip=$(hostname -I 2>/dev/null | awk '{print $1}')
-port=""; [ "${DRUCKBRUECKE_PORT:-443}" = 443 ] || port=":$DRUCKBRUECKE_PORT"
-state=$(systemctl is-active druckbruecke 2>/dev/null)
-printf '\n  Druckbrücke (%s):  https://%s%s\n' "$state" "${ip:-<server>}" "$port"
-printf '  Infos und Einrichtungscode: druckbruecke info  ·  Update: druckbruecke-update\n\n'
+port=""; [ "${SERVDRIVER_PORT:-443}" = 443 ] || port=":$SERVDRIVER_PORT"
+state=$(systemctl is-active servdriver 2>/dev/null)
+printf '\n  ServDriver (%s):  https://%s%s\n' "$state" "${ip:-<server>}" "$port"
+printf '  Infos und Einrichtungscode: servdriver info  ·  Update: servdriver-update\n\n'
 EOF
-    chmod 0755 /etc/update-motd.d/60-druckbruecke
+    chmod 0755 /etc/update-motd.d/60-servdriver
   fi
   systemctl daemon-reload
 }
 
 health_url() {
   local port tls
-  port=$(env_value DRUCKBRUECKE_PORT); tls=$(env_value DRUCKBRUECKE_TLS)
+  port=$(env_value SERVDRIVER_PORT); tls=$(env_value SERVDRIVER_TLS)
   if [ "$tls" = auto ]; then echo "https://127.0.0.1:${port:-443}/healthz"; else echo "http://127.0.0.1:${port:-8080}/healthz"; fi
 }
 
@@ -345,14 +347,14 @@ wait_healthy() {
   for i in $(seq 1 60); do
     if curl -fsk --max-time 3 "$url" >/dev/null 2>&1; then return 0; fi
     # Startet der Dienst wiederholt neu, ist er defekt – nicht bis zum Zeitlimit warten
-    if [ "$(systemctl show -p NRestarts --value druckbruecke 2>/dev/null || echo 0)" -ge 3 ]; then return 1; fi
+    if [ "$(systemctl show -p NRestarts --value servdriver 2>/dev/null || echo 0)" -ge 3 ]; then return 1; fi
     # Härtung in Containern ohne Namespaces (z. B. LXC ohne nesting) nicht möglich → abschwächen und neu starten
-    if [ "$i" -ge 3 ] && [ "$(systemctl show -p ExecMainStatus --value druckbruecke)" = 226 ] && [ ! -f "$UNIT_FILE.d/container.conf" ]; then
+    if [ "$i" -ge 3 ] && [ "$(systemctl show -p ExecMainStatus --value servdriver)" = 226 ] && [ ! -f "$UNIT_FILE.d/container.conf" ]; then
       warn "Dateisystem-Härtung ist in diesem Container nicht möglich – sie wird für den Dienst abgeschaltet."
       mkdir -p "$UNIT_FILE.d"
       printf '[Service]\nProtectSystem=no\nProtectHome=no\nPrivateTmp=no\nPrivateDevices=no\nProtectKernelTunables=no\nProtectKernelModules=no\nProtectControlGroups=no\n' >"$UNIT_FILE.d/container.conf"
       systemctl daemon-reload
-      systemctl restart druckbruecke
+      systemctl restart servdriver
     fi
     sleep 1
   done
@@ -361,11 +363,11 @@ wait_healthy() {
 
 backup_data() {
   local file
-  file="$BACKUP_DIR/druckbruecke-${CURRENT_VERSION:-alt}-$(date +%Y%m%d-%H%M%S).tar.gz"
+  file="$BACKUP_DIR/servdriver-${CURRENT_VERSION:-alt}-$(date +%Y%m%d-%H%M%S).tar.gz"
   tar -C "$DATA_DIR" --exclude=./build --exclude=./tmp -czf "$file" . 2>>"$LOG_FILE"
   chmod 600 "$file"
   # Nur die letzten drei Sicherungen behalten
-  find "$BACKUP_DIR" -maxdepth 1 -name 'druckbruecke-*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +4 | cut -d' ' -f2- | xargs -r rm -f
+  find "$BACKUP_DIR" -maxdepth 1 -name 'servdriver-*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +4 | cut -d' ' -f2- | xargs -r rm -f
   echo "$file"
 }
 
@@ -390,8 +392,8 @@ do_install() {
   prune_versions
   step "Dienst einrichten und starten"
   write_service
-  run systemctl enable --now druckbruecke
-  wait_healthy || die "Der Dienst startet nicht. Details: journalctl -u druckbruecke -n 50"
+  run systemctl enable --now servdriver
+  wait_healthy || die "Der Dienst startet nicht. Details: journalctl -u servdriver -n 50"
   ok "Dienst läuft"
   summary "installiert"
 }
@@ -399,7 +401,7 @@ do_install() {
 do_update() {
   dialogs_update
   if [ "$CURRENT_VERSION" = "$NEW_VERSION" ] && [ "$FORCE" = 0 ]; then
-    ok "Die $APP_NAME $CURRENT_VERSION ist bereits aktuell."
+    ok "$APP_NAME $CURRENT_VERSION ist bereits aktuell."
     exit 0
   fi
   install_packages
@@ -407,7 +409,7 @@ do_update() {
   write_config
   build_venv
   step "Dienst anhalten und Daten sichern"
-  systemctl stop druckbruecke
+  systemctl stop servdriver
   local backup
   backup=$(backup_data)
   ok "Daten gesichert: $backup"
@@ -415,17 +417,17 @@ do_update() {
   PREV_TARGET=$(readlink "$APP_DIR/current")
   activate_version "$NEW_DIR"
   write_service
-  systemctl start druckbruecke
+  systemctl start servdriver
   if ! wait_healthy; then
     warn "Die neue Version startet nicht – der vorherige Stand wird wiederhergestellt."
-    systemctl stop druckbruecke || true
+    systemctl stop servdriver || true
     activate_version "$APP_DIR/$PREV_TARGET"
     find "$DATA_DIR" -mindepth 1 -maxdepth 1 ! -name build ! -name tmp -exec rm -rf {} +
     tar -C "$DATA_DIR" -xzf "$backup"
-    systemctl start druckbruecke
+    systemctl start servdriver
     wait_healthy || true
     rm -rf "$NEW_DIR"
-    die "Update fehlgeschlagen, Version $CURRENT_VERSION wiederhergestellt. Details: journalctl -u druckbruecke -n 50"
+    die "Update fehlgeschlagen, Version $CURRENT_VERSION wiederhergestellt. Details: journalctl -u servdriver -n 50"
   fi
   prune_versions
   ok "Auf $NEW_VERSION aktualisiert"
@@ -434,34 +436,34 @@ do_update() {
 
 do_uninstall() {
   if interactive; then
-    local text="Die $APP_NAME wird entfernt. Daten, Einstellungen und Sicherungen bleiben erhalten (Neuinstallation übernimmt sie)."
-    [ "$PURGE" = 1 ] && text="Die $APP_NAME wird vollständig entfernt – einschließlich ALLER Daten, Zertifikate und Sicherungen. Das lässt sich nicht rückgängig machen."
+    local text="$APP_NAME wird entfernt. Daten, Einstellungen und Sicherungen bleiben erhalten (Neuinstallation übernimmt sie)."
+    [ "$PURGE" = 1 ] && text="$APP_NAME wird vollständig entfernt – einschließlich ALLER Daten, Zertifikate und Sicherungen. Das lässt sich nicht rückgängig machen."
     ask_yesno "Deinstallation" "$text
 
 Fortfahren?" "Entfernen" "Abbrechen" || { echo "Abgebrochen."; exit 0; }
   elif [ "$UNATTENDED" = 0 ]; then
     die "Deinstallation ohne Terminal nur mit --unattended."
   fi
-  step "Druckbrücke entfernen"
-  systemctl disable --now druckbruecke >>"$LOG_FILE" 2>&1 || true
-  rm -rf "$UNIT_FILE" "$UNIT_FILE.d" /usr/local/bin/druckbruecke /usr/local/bin/druckbruecke-update \
-    /etc/update-motd.d/60-druckbruecke "$APP_DIR"
+  step "ServDriver entfernen"
+  systemctl disable --now servdriver >>"$LOG_FILE" 2>&1 || true
+  rm -rf "$UNIT_FILE" "$UNIT_FILE.d" /usr/local/bin/servdriver /usr/local/bin/servdriver-update \
+    /etc/update-motd.d/60-servdriver "$APP_DIR"
   systemctl daemon-reload
   if [ "$PURGE" = 1 ]; then
     rm -rf "$DATA_DIR" "$CONF_DIR" "$BACKUP_DIR"
     userdel "$SVC_USER" >>"$LOG_FILE" 2>&1 || true
-    ok "Druckbrücke samt allen Daten entfernt"
+    ok "ServDriver samt allen Daten entfernt"
   else
-    ok "Druckbrücke entfernt – Daten liegen weiter in $DATA_DIR"
+    ok "ServDriver entfernt – Daten liegen weiter in $DATA_DIR"
   fi
 }
 
 summary() {
   local ip port url code
   ip=$(hostname -I 2>/dev/null | awk '{print $1}')
-  port=$(env_value DRUCKBRUECKE_PORT)
+  port=$(env_value SERVDRIVER_PORT)
   url="https://${ip:-$(hostname)}$([ "${port:-443}" = 443 ] || echo ":$port")"
-  code=$(/usr/local/bin/druckbruecke setup-code 2>/dev/null || true)
+  code=$(/usr/local/bin/servdriver setup-code 2>/dev/null || true)
   echo
   printf '  %s%s %s wurde %s.%s\n\n' "$B" "$G" "$APP_NAME $NEW_VERSION" "$1" "$N"
   printf '  Im Browser öffnen:   %s%s%s\n' "$B" "$url" "$N"
@@ -471,13 +473,13 @@ summary() {
     printf '  Ein Zertifikat eurer Firmen-CA lässt sich später unter Verwaltung › HTTPS-Zertifikat hochladen.%s\n' "$N"
   fi
   echo
-  printf '  Infos:    druckbruecke info\n  Status:   systemctl status druckbruecke\n  Update:   druckbruecke-update\n\n'
+  printf '  Infos:    servdriver info\n  Status:   systemctl status servdriver\n  Update:   servdriver-update\n\n'
   if interactive; then
-    local hint="Später zeigt druckbruecke info Adresse und Code erneut an."
+    local hint="Später zeigt servdriver info Adresse und Code erneut an."
     [ "$1" = installiert ] && hint="Der Browser warnt beim ersten Aufruf, weil das Zertifikat selbst erzeugt ist – das ist erwartet.
 
 $hint"
-    msgbox "Die $APP_NAME $NEW_VERSION wurde $1.
+    msgbox "$APP_NAME $NEW_VERSION wurde $1.
 
 Im Browser öffnen:  $url
 ${code:+Einrichtungscode:   $code

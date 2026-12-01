@@ -18,11 +18,11 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 
-from druckbruecke import cli
-from druckbruecke.app import create_app
-from druckbruecke.core import Core
-from druckbruecke.server import _handle_redirect, redirect_target
-from druckbruecke.tls import TlsError, TlsManager, describe, generate_self_signed, validate_pair, validate_pfx
+from servdriver import cli
+from servdriver.app import create_app
+from servdriver.core import Core
+from servdriver.server import _handle_redirect, redirect_target
+from servdriver.tls import TlsError, TlsManager, describe, generate_self_signed, validate_pair, validate_pfx
 
 from conftest import PASSWORD, Api
 
@@ -242,7 +242,7 @@ def test_redirect_server():
         server = await asyncio.start_server(lambda r, w: _handle_redirect(r, w, 443), "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
-        writer.write(b"GET /konto HTTP/1.1\r\nHost: druckbruecke\r\n\r\n")
+        writer.write(b"GET /konto HTTP/1.1\r\nHost: servdriver\r\n\r\n")
         await writer.drain()
         data = await reader.read()
         writer.close()
@@ -251,7 +251,7 @@ def test_redirect_server():
         return data
 
     data = asyncio.run(scenario())
-    assert data.startswith(b"HTTP/1.1 301") and b"Location: https://druckbruecke/konto\r\n" in data
+    assert data.startswith(b"HTTP/1.1 301") and b"Location: https://servdriver/konto\r\n" in data
 
 
 # ------------------------------------------------------------------ Einrichtungscode
@@ -265,7 +265,7 @@ def test_setup_code_survives_restart_and_is_removed_after_setup(settings, capsys
     assert core.setup_token == code  # gleich nach Neustart
     core.close()
 
-    monkeypatch.setenv("DRUCKBRUECKE_DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("SERVDRIVER_DATA_DIR", str(settings.data_dir))
     cli.main(["setup-code"])
     assert capsys.readouterr().out.strip() == code
     cli.main(["info"])

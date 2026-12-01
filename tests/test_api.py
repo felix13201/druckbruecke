@@ -30,7 +30,7 @@ def test_login_logout_and_csrf(client, api):
     r = api.post("/ssh-keys", {"name": "x"}, status=403)
     assert r["code"] == "csrf"
     api.csrf = good
-    cookie = [c for c in client.cookies.jar if c.name == "druckbruecke_session"][0]
+    cookie = [c for c in client.cookies.jar if c.name == "servdriver_session"][0]
     assert cookie.has_nonstandard_attr("HttpOnly") or cookie._rest.get("HttpOnly") is not None
 
 
@@ -92,9 +92,9 @@ def test_site_validation_and_host_key_flow(api, fake_iserv, monkeypatch, app):
     api.post("/sites", {"name": "schule", "host": "10.0.0.2"}, status=409)
 
     # Ohne Attrappe: echter Client meldet unbekannten Hostschlüssel
-    from druckbruecke import api as api_pkg  # noqa: F401
-    from druckbruecke.api import sites as sites_mod
-    from druckbruecke.iserv import HostKeyUnknown
+    from servdriver import api as api_pkg  # noqa: F401
+    from servdriver.api import sites as sites_mod
+    from servdriver.iserv import HostKeyUnknown
 
     line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBaF5DphXtkqVE24TKL5uyfAvlE6KQrxIDoeFBNcilJI"
 

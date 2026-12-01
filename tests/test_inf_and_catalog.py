@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from druckbruecke.catalog import signer_info
-from druckbruecke.inf import decode_inf_bytes, parse_printer_inf, scan_directory
+from servdriver.catalog import signer_info
+from servdriver.inf import decode_inf_bytes, parse_printer_inf, scan_directory
 
 from conftest import make_driver_tree
 

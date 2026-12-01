@@ -1,39 +1,39 @@
-# Druckbrücke – Betrieb mit Docker Compose
+# ServDriver – Betrieb mit Docker Compose
 #
 #   1. Schlüssel für die Verschlüsselung der gespeicherten SSH-Schlüssel erzeugen (einmalig, gut aufbewahren!).
 #      Lesbar nur für den Container-Benutzer (UID 10001):
 #        openssl rand -base64 48 > secret.key
 #        sudo chown 10001:10001 secret.key && sudo chmod 400 secret.key
 #   2. Starten:            docker compose up -d --build
-#   3. Einrichtungscode:   docker compose logs druckbruecke | grep Einrichtungscode
+#   3. Einrichtungscode:   docker compose logs servdriver | grep Einrichtungscode
 #   4. Im Browser öffnen:  https://<dein-server>/  (TLS über Reverse Proxy, siehe README)
 
-name: druckbruecke
+name: servdriver
 
 services:
-  druckbruecke:
+  servdriver:
     build: .
-    image: druckbruecke
-    container_name: druckbruecke
+    image: servdriver
+    container_name: servdriver
     restart: unless-stopped
     environment:
-      DRUCKBRUECKE_SECRET_KEY_FILE: /run/secrets/druckbruecke_secret
+      SERVDRIVER_SECRET_KEY_FILE: /run/secrets/servdriver_secret
       # Vertrauenswürdige Reverse Proxys (TLS), damit HTTPS und Client-IP erkannt werden. „gateway“ = ein Proxy auf
       # diesem Docker-Host (er erscheint im Container mit der Gateway-Adresse). Proxy auf einem anderen Rechner:
       # dessen IP-Adresse eintragen, z. B. "10.0.0.5".
-      DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "gateway"
+      SERVDRIVER_FORWARDED_ALLOW_IPS: "gateway"
       # "auto" = Secure-Cookie, sobald die Anfrage per HTTPS kommt
-      DRUCKBRUECKE_COOKIE_SECURE: "auto"
+      SERVDRIVER_COOKIE_SECURE: "auto"
       # Zeitzone für Server-Protokoll und Auftragsprotokolle
       TZ: Europe/Berlin
     secrets:
-      - druckbruecke_secret
+      - servdriver_secret
     volumes:
-      - druckbruecke-data:/data
+      - servdriver-data:/data
     ports:
       # Nur lokal erreichbar – davor einen Reverse Proxy mit TLS betreiben (z. B. Caddy, nginx, Sophos WAF).
       # Für einen ersten Test im internen Netz ohne Proxy stattdessen "8080:8080" und oben
-      # DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "127.0.0.1" (dann gibt es keinen Proxy, dem zu vertrauen wäre).
+      # SERVDRIVER_FORWARDED_ALLOW_IPS: "127.0.0.1" (dann gibt es keinen Proxy, dem zu vertrauen wäre).
       - "127.0.0.1:8080:8080"
     # Härtung: Dateisystem schreibgeschützt (außer /data und /tmp), keine Zusatzrechte
     read_only: true
@@ -50,8 +50,8 @@ services:
         max-file: "5"
 
 secrets:
-  druckbruecke_secret:
+  servdriver_secret:
     file: ./secret.key
 
 volumes:
-  druckbruecke-data:
+  servdriver-data:

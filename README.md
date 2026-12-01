@@ -1,8 +1,8 @@
-# Druckbrücke
+# ServDriver
 
 **Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung bereitstellen – zentral, nachvollziehbar, ohne IPP Everywhere.**
 
-Die Druckbrücke ist eine Webanwendung für Systembetreuer, die mehrere Schulen mit IServ betreuen. Ein Drucker
+ServDriver ist eine Webanwendung für Systembetreuer, die mehrere Schulen mit IServ betreuen. Ein Drucker
 entsteht in vier Schritten – wie im Windows-Assistenten „Drucker hinzufügen“:
 
 1. **Treiber** wählen – einmal hochgeladen, steht er allen Standorten zur Verfügung
@@ -32,14 +32,14 @@ und den Drucker – mit allen Funktionen des Herstellertreibers.
 - **Sicherheit**: eingebautes HTTPS (eigenes Firmenzertifikat per Upload), Sitzungen mit CSRF-Schutz, Kontosperre nach
   Fehlversuchen, strenge Content-Security-Policy, verschlüsselt gespeicherte SSH-Schlüssel, nur eigene Pakete werden auf
   dem IServ verändert
-- **Einfache Installation**: ein Befehl auf dem Proxmox-Host legt Container und Druckbrücke an; Updates mit Sicherung
+- **Einfache Installation**: ein Befehl auf dem Proxmox-Host legt Container und ServDriver an; Updates mit Sicherung
   und automatischer Rückkehr zur vorherigen Version
 
 ---
 
 ## Installation
 
-Die Druckbrücke läuft auf einem eigenen kleinen Server im Firmennetz – am einfachsten als Container auf einem
+ServDriver läuft auf einem eigenen kleinen Server im Firmennetz – am einfachsten als Container auf einem
 Proxmox-VE-Host. Er muss die IServ-Server per SSH (Port 22) und für die Installation das Internet erreichen.
 
 ### Proxmox VE (empfohlen)
@@ -47,7 +47,7 @@ Proxmox-VE-Host. Er muss die IServ-Server per SSH (Port 22) und für die Install
 In der Shell des Proxmox-Hosts (Weboberfläche › Knoten › *Shell*):
 
 ```bash
-bash -c "$(curl -fsSL https://github.com/felix13201/druckbruecke/releases/latest/download/proxmox.sh)"
+bash -c "$(curl -fsSL https://github.com/felix13201/servdriver/releases/latest/download/proxmox.sh)"
 ```
 
 Ein Dialog führt durch die Einrichtung:
@@ -64,7 +64,7 @@ des Containers. Ohne Root-Passwort meldet die Proxmox-Konsole des Containers aut
 Auf einem Server oder einer VM mit **Debian 12/13** oder **Ubuntu 24.04**, als root:
 
 ```bash
-bash -c "$(curl -fsSL https://github.com/felix13201/druckbruecke/releases/latest/download/install.sh)"
+bash -c "$(curl -fsSL https://github.com/felix13201/servdriver/releases/latest/download/install.sh)"
 ```
 
 Fehlt `curl`, vorher `apt install curl`. Der Dialog fragt nur nach dem HTTPS-Port (Standard 443) und ob `http://` auf
@@ -75,7 +75,7 @@ HTTPS weiterleiten soll. Für automatisierte Installationen: `… install.sh)" i
 
 1. Die angezeigte Adresse im Browser öffnen, z. B. `https://192.168.10.50`. Der Browser warnt einmal, weil das
    Zertifikat selbst erzeugt ist – das ist erwartet. Wer sichergehen will, vergleicht den Fingerabdruck mit der
-   Ausgabe von `druckbruecke info` auf dem Server.
+   Ausgabe von `servdriver info` auf dem Server.
 2. **Einrichtungscode** eingeben und den ersten Administrator anlegen.
 3. Optional ein Zertifikat der Firmen-CA hinterlegen: *Verwaltung › HTTPS-Zertifikat* – als PFX-Datei (z. B. aus der
    Windows-Zertifizierungsstelle) oder als PEM-Dateien. Es gilt sofort, ohne Neustart.
@@ -84,19 +84,19 @@ HTTPS weiterleiten soll. Für automatisierte Installationen: `… install.sh)" i
 
 | Aufgabe | Befehl (im Container bzw. auf dem Server) |
 |---|---|
-| Adresse, Einrichtungscode, Zertifikat anzeigen | `druckbruecke info` |
-| Auf die neueste Version aktualisieren | `druckbruecke-update` (vom Proxmox-Host: `pct exec <ID> -- /usr/local/bin/druckbruecke-update`) |
-| Status und Protokoll | `systemctl status druckbruecke`, `journalctl -u druckbruecke` |
-| Administrator anlegen, Passwort zurücksetzen | `druckbruecke create-admin <name>`, `druckbruecke reset-password <name>` |
+| Adresse, Einrichtungscode, Zertifikat anzeigen | `servdriver info` |
+| Auf die neueste Version aktualisieren | `servdriver-update` (vom Proxmox-Host: `pct exec <ID> -- /usr/local/bin/servdriver-update`) |
+| Status und Protokoll | `systemctl status servdriver`, `journalctl -u servdriver` |
+| Administrator anlegen, Passwort zurücksetzen | `servdriver create-admin <name>`, `servdriver reset-password <name>` |
 | Entfernen (Daten bleiben) | `bash -c "$(curl -fsSL …/install.sh)" install.sh --uninstall` |
 | Vollständig entfernen | dasselbe mit `--uninstall --purge` |
 
-- **Updates** sichern vorher die Daten nach `/var/backups/druckbruecke` (die letzten drei bleiben). Startet die neue
+- **Updates** sichern vorher die Daten nach `/var/backups/servdriver` (die letzten drei bleiben). Startet die neue
   Version nicht, stellt das Update automatisch die vorherige Version samt Daten wieder her.
-- **Daten**: `/var/lib/druckbruecke` – Datenbank, Treiber, Zertifikat und der Schlüssel `secret.key`, mit dem die
+- **Daten**: `/var/lib/servdriver` – Datenbank, Treiber, Zertifikat und der Schlüssel `secret.key`, mit dem die
   SSH-Schlüssel verschlüsselt sind. Auf Proxmox sichert ein normales Container-Backup (vzdump) alles.
-- **Einstellungen**: `/etc/druckbruecke/druckbruecke.env` (Umgebungsvariablen, siehe unten), danach
-  `systemctl restart druckbruecke`.
+- **Einstellungen**: `/etc/servdriver/servdriver.env` (Umgebungsvariablen, siehe unten), danach
+  `systemctl restart servdriver`.
 - Der Dienst läuft als eigener Benutzer mit systemd-Härtung (schreibgeschütztes System außer dem Datenverzeichnis,
   keine Zusatzrechte außer dem Öffnen der Ports 80/443).
 
@@ -105,37 +105,37 @@ HTTPS weiterleiten soll. Für automatisierte Installationen: `… install.sh)" i
 Für Server, auf denen ohnehin Docker läuft. HTTPS stellt hier ein Reverse Proxy bereit.
 
 ```bash
-git clone https://github.com/felix13201/druckbruecke.git && cd druckbruecke
+git clone https://github.com/felix13201/servdriver.git && cd servdriver
 openssl rand -base64 48 > secret.key                                # einmalig – gut aufbewahren!
 sudo chown 10001:10001 secret.key && sudo chmod 400 secret.key      # nur der Container-Benutzer darf lesen
 docker compose up -d --build
-docker compose logs druckbruecke | grep Einrichtungscode
+docker compose logs servdriver | grep Einrichtungscode
 ```
 
 Der Container läuft als Benutzer mit der UID 10001, mit schreibgeschütztem Dateisystem (beschreibbar nur `/data` und
 `/tmp`), ohne Zusatzrechte und mit begrenzten Protokolldateien. Unter Docker Desktop (Mac, Windows) genügt
 `chmod 600 secret.key`.
 
-Die `docker-compose.yml` bindet die Druckbrücke nur an `127.0.0.1:8080`. Davor gehört ein Reverse Proxy mit TLS, z. B.
+Die `docker-compose.yml` bindet ServDriver nur an `127.0.0.1:8080`. Davor gehört ein Reverse Proxy mit TLS, z. B.
 Caddy auf demselben Server:
 
 ```
-druckbruecke.firma.local {
+servdriver.firma.local {
     tls internal              # oder ein Zertifikat der Firmen-CA
     reverse_proxy 127.0.0.1:8080
 }
 ```
 
 Ein Proxy auf demselben Host erscheint im Container mit der Adresse des Docker-Gateways; die Vorgabe
-`DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "gateway"` vertraut genau diesem. Läuft der Proxy auf einem anderen Rechner, dessen
-IP-Adresse eintragen. Nur dann erkennt die Druckbrücke HTTPS (Cookies mit `Secure`, HSTS) und die echte Client-IP.
+`SERVDRIVER_FORWARDED_ALLOW_IPS: "gateway"` vertraut genau diesem. Läuft der Proxy auf einem anderen Rechner, dessen
+IP-Adresse eintragen. Nur dann erkennt ServDriver HTTPS (Cookies mit `Secure`, HSTS) und die echte Client-IP.
 
 **Sicherung** (Container kurz anhalten; `secret.key` getrennt aufbewahren):
 
 ```bash
 docker compose stop
-docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data:ro -v "$PWD":/backup \
-  druckbruecke czf /backup/druckbruecke-daten-$(date +%F).tar.gz -C /data .
+docker run --rm --user 0 --entrypoint tar -v servdriver_servdriver-data:/data:ro -v "$PWD":/backup \
+  servdriver czf /backup/servdriver-daten-$(date +%F).tar.gz -C /data .
 docker compose start
 ```
 
@@ -144,30 +144,30 @@ docker compose start
 ```bash
 docker compose down -v
 docker compose create          # leeres Volume und Container anlegen, noch nicht starten
-docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data -v "$PWD":/backup \
-  druckbruecke xzf /backup/druckbruecke-daten-JJJJ-MM-TT.tar.gz -C /data
+docker run --rm --user 0 --entrypoint tar -v servdriver_servdriver-data:/data -v "$PWD":/backup \
+  servdriver xzf /backup/servdriver-daten-JJJJ-MM-TT.tar.gz -C /data
 docker compose start
 ```
 
-**Update**: `git pull && docker compose up -d --build`. Befehle im Container: `docker compose exec druckbruecke
-druckbruecke info` usw.
+**Update**: `git pull && docker compose up -d --build`. Befehle im Container: `docker compose exec servdriver
+servdriver info` usw.
 
 ### Einstellungen (Umgebungsvariablen)
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `DRUCKBRUECKE_DATA_DIR` | `/var/lib/druckbruecke` (Installer), `/data` (Docker) | Datenbank, Treiber, Zertifikat, Pakete |
-| `DRUCKBRUECKE_HOST`, `DRUCKBRUECKE_PORT` | `0.0.0.0`, `443` (Installer) bzw. `8080` | Adresse des Webservers |
-| `DRUCKBRUECKE_TLS` | `auto` (Installer), `off` (Docker) | `auto` = eingebautes HTTPS, `off` = HTTP hinter Reverse Proxy |
-| `DRUCKBRUECKE_HTTP_REDIRECT_PORT` | `80` (Installer), `0` | Port, der `http://` auf HTTPS weiterleitet (`0` = aus) |
-| `DRUCKBRUECKE_TLS_NAMES` | – | Zusätzliche Namen/IP-Adressen für das selbst erzeugte Zertifikat (kommagetrennt) |
-| `DRUCKBRUECKE_SECRET_KEY` / `…_SECRET_KEY_FILE` | Datei `secret.key` im Datenverzeichnis | Schlüssel für gespeicherte SSH-Schlüssel |
-| `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` | `127.0.0.1` (Docker: `gateway`) | Vertrauenswürdige Reverse Proxys: IP-Adressen, Netze (CIDR) oder `gateway` |
-| `DRUCKBRUECKE_COOKIE_SECURE` | `auto` | `auto`, `true` oder `false` |
-| `DRUCKBRUECKE_SESSION_IDLE_MINUTES` | `480` | Abmeldung nach Inaktivität |
-| `DRUCKBRUECKE_SESSION_MAX_HOURS` | `72` | Maximale Sitzungsdauer |
-| `DRUCKBRUECKE_MAX_UPLOAD_MB` | `2048` | Größte erlaubte Treiberdatei |
-| `DRUCKBRUECKE_JOB_WORKERS` | `4` | Parallele Aufträge (je Standort immer nacheinander) |
+| `SERVDRIVER_DATA_DIR` | `/var/lib/servdriver` (Installer), `/data` (Docker) | Datenbank, Treiber, Zertifikat, Pakete |
+| `SERVDRIVER_HOST`, `SERVDRIVER_PORT` | `0.0.0.0`, `443` (Installer) bzw. `8080` | Adresse des Webservers |
+| `SERVDRIVER_TLS` | `auto` (Installer), `off` (Docker) | `auto` = eingebautes HTTPS, `off` = HTTP hinter Reverse Proxy |
+| `SERVDRIVER_HTTP_REDIRECT_PORT` | `80` (Installer), `0` | Port, der `http://` auf HTTPS weiterleitet (`0` = aus) |
+| `SERVDRIVER_TLS_NAMES` | – | Zusätzliche Namen/IP-Adressen für das selbst erzeugte Zertifikat (kommagetrennt) |
+| `SERVDRIVER_SECRET_KEY` / `…_SECRET_KEY_FILE` | Datei `secret.key` im Datenverzeichnis | Schlüssel für gespeicherte SSH-Schlüssel |
+| `SERVDRIVER_FORWARDED_ALLOW_IPS` | `127.0.0.1` (Docker: `gateway`) | Vertrauenswürdige Reverse Proxys: IP-Adressen, Netze (CIDR) oder `gateway` |
+| `SERVDRIVER_COOKIE_SECURE` | `auto` | `auto`, `true` oder `false` |
+| `SERVDRIVER_SESSION_IDLE_MINUTES` | `480` | Abmeldung nach Inaktivität |
+| `SERVDRIVER_SESSION_MAX_HOURS` | `72` | Maximale Sitzungsdauer |
+| `SERVDRIVER_MAX_UPLOAD_MB` | `2048` | Größte erlaubte Treiberdatei |
+| `SERVDRIVER_JOB_WORKERS` | `4` | Parallele Aufträge (je Standort immer nacheinander) |
 | `TZ` | Systemzeitzone (Docker: `Europe/Berlin`) | Zeitzone für Server- und Auftragsprotokolle |
 
 Ungültige Werte (z. B. ein zu kurzer Schlüssel oder keine Zahl) verhindern den Start mit einer klaren Meldung.
@@ -180,12 +180,12 @@ Ungültige Werte (z. B. ein zu kurzer Schlüssel oder keine Zahl) verhindern den
 2. **Schlüssel auf dem IServ eintragen** (einmalig je IServ, als root). Der fertige Befehl mit Schlüssel steht beim
    Anlegen des Standorts zum Kopieren bereit:
    ```bash
-   echo 'ssh-ed25519 AAAA… druckbruecke-Standard' >> /root/.ssh/authorized_keys
+   echo 'ssh-ed25519 AAAA… servdriver-Standard' >> /root/.ssh/authorized_keys
    ```
 3. **Standort anlegen**: *Standorte › Standort hinzufügen* – interne Adresse des IServ, optional die Adresse der
    IServ-Weboberfläche (für Direktlinks).
 4. **Verbindung prüfen** und den **Hostschlüssel bestätigen**. Den angezeigten Fingerabdruck auf dem IServ vergleichen:
-   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Ändert sich der Schlüssel später, verweigert die Druckbrücke
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Ändert sich der Schlüssel später, verweigert ServDriver
    die Verbindung (Schutz gegen untergeschobene Server).
 
 Die Prüfung zeigt außerdem die Version der Softwareverteilung, ob automatische Updates aktiv sind und den freien Platz.
@@ -199,11 +199,11 @@ Voraussetzungen am IServ: Modul Softwareverteilung (`iserv-deploy`), Windows-Rec
 
 ### Treiber hochladen
 
-*Treiber* – Paket des Herstellers per Drag & Drop hochladen, z. B. „Universal Print Driver“ als ZIP. Die Druckbrücke
+*Treiber* – Paket des Herstellers per Drag & Drop hochladen, z. B. „Universal Print Driver“ als ZIP. ServDriver
 sucht alle Drucker-INF-Dateien (`Class=Printer`, x64) und zeigt Hersteller, Version, Modelle und Signatur:
 
 - **WHQL** – von Microsoft signiert
-- **Herstellersigniert** – z. B. HP, Kyocera, Canon. Bei der Installation trägt die Druckbrücke den Hersteller als
+- **Herstellersigniert** – z. B. HP, Kyocera, Canon. Bei der Installation trägt ServDriver den Hersteller als
   „Vertrauenswürdigen Herausgeber“ ein (wie die Installer der Hersteller), sonst würde Windows nachfragen
 - **Unsigniert** – kann Windows nicht unbeaufsichtigt installieren
 
@@ -217,7 +217,7 @@ sucht alle Drucker-INF-Dateien (`Class=Printer`, x64) und zeigt Hersteller, Vers
    eingeschaltete Rechner direkt, sonst beim nächsten Start.
 4. **Ganze Räume dauerhaft**: In der IServ-Verwaltung (*Netzwerk › Softwarepakete › Zusammenstellungen*) eine
    Zusammenstellung mit dem Druckerpaket anlegen und dem Raum zuweisen – dann bekommen auch später hinzukommende
-   Rechner den Drucker. Die Druckbrücke verlinkt die Seite direkt.
+   Rechner den Drucker. ServDriver verlinkt die Seite direkt.
 
 ### Ändern, aktualisieren, entfernen
 
@@ -261,7 +261,7 @@ opsi-script startet als SYSTEM eine 64-Bit-PowerShell (Windows PowerShell 5.1), 
 **Entfernen**: Drucker und unbenutzten Anschluss löschen. Ein Treiber wird nur entfernt, wenn ihn kein Drucker mehr
 nutzt – auch keiner, der von Hand angelegt wurde.
 
-**Protokoll**: `C:\opsi.org\log\druckbruecke_<paket>.log`, zusätzlich im Softwareverteilungs-Protokoll des Rechners im
+**Protokoll**: `C:\opsi.org\log\servdriver_<paket>.log`, zusätzlich im Softwareverteilungs-Protokoll des Rechners im
 IServ. opsi-script wartet höchstens 30 bzw. 15 Minuten; als erfolgreich gilt ein Lauf nur, wenn das Skript zum Schluss
 die Erfolgsdatei geschrieben hat – Hänger erscheinen in IServ als „fehlgeschlagen“.
 
@@ -269,16 +269,16 @@ die Erfolgsdatei geschrieben hat – Hänger erscheinen in IServ als „fehlgesc
 
 ## Sicherheit
 
-- Die Druckbrücke nur im internen Netz/VPN erreichbar machen – sie hat root-Zugriff auf die IServ-Server.
+- ServDriver nur im internen Netz/VPN erreichbar machen – er hat root-Zugriff auf die IServ-Server.
 - HTTPS eingebaut (TLS 1.2 und neuer; selbst erzeugtes Zertifikat oder eigenes per Upload) oder über einen Reverse
   Proxy (Docker); `http://` leitet auf HTTPS weiter.
 - Passwörter: scrypt; Sitzungen serverseitig, Cookie `HttpOnly` + `SameSite=Strict`, zusätzlich CSRF-Token;
   Konto-Sperre für 10 Minuten nach 5 Fehlversuchen, Begrenzung je IP-Adresse.
 - Ersteinrichtung nur mit dem Einrichtungscode, den nur sieht, wer Zugriff auf den Server hat (Installer,
-  `druckbruecke info`, Server-Protokoll).
+  `servdriver info`, Server-Protokoll).
 - SSH-Schlüssel verschlüsselt (Fernet, Schlüssel aus `secret.key`), privat nie angezeigt; Hostschlüssel fest geprüft.
 - Dienst mit eigenem Benutzer und systemd-Härtung bzw. Container ohne Zusatzrechte mit schreibgeschütztem Dateisystem.
-- Auf dem IServ werden nur Pakete mit der Markierung `.druckbruecke` überschrieben oder gelöscht; alle Eingaben, die in
+- Auf dem IServ werden nur Pakete mit der Markierung `.servdriver` überschrieben oder gelöscht; alle Eingaben, die in
   Befehle einfließen, werden geprüft und maskiert.
 - Content-Security-Policy ohne Inline-Skripte, Größenbegrenzung aller Anfragen, alle Änderungen im Protokoll.
 
@@ -287,8 +287,8 @@ die Erfolgsdatei geschrieben hat – Hänger erscheinen in IServ als „fehlgesc
 ## Weitere Befehle
 
 ```bash
-druckbruecke scan <treiberordner>      # Modelle einer Treiber-INF anzeigen
-druckbruecke --help                    # alle Befehle
+servdriver scan <treiberordner>      # Modelle einer Treiber-INF anzeigen
+servdriver --help                    # alle Befehle
 ```
 
 **Aufräumen**: Beim Start werden abgelaufene Sitzungen, Aufträge älter als ein Jahr, Upload-Reste und verwaiste
@@ -300,19 +300,19 @@ Paketordner entfernt.
 
 | Meldung | Ursache / Abhilfe |
 |---|---|
-| Browser: „Verbindung ist nicht privat“ | Erwartet beim selbst erzeugten Zertifikat. Fingerabdruck mit `druckbruecke info` vergleichen; dauerhaft: Firmenzertifikat unter *Verwaltung › HTTPS-Zertifikat* hochladen |
+| Browser: „Verbindung ist nicht privat“ | Erwartet beim selbst erzeugten Zertifikat. Fingerabdruck mit `servdriver info` vergleichen; dauerhaft: Firmenzertifikat unter *Verwaltung › HTTPS-Zertifikat* hochladen |
 | Installer: „Programm konnte nicht eingerichtet werden“ | Kein Zugriff auf pypi.org/github.com – Firewall oder Proxy prüfen (`export https_proxy=http://proxy:3128` vor dem Aufruf) |
 | Proxmox: „Container hat kein Netzwerk“ | DHCP im Netz der Brücke? Bei fester IP Gateway und VLAN prüfen; Container bleibt zur Fehlersuche erhalten |
 | Installer: „Port 443 ist bereits belegt“ | Anderer Webserver auf dem System – mit `--port 8443` installieren oder den anderen Dienst beenden |
 | Container startet nicht: „Schlüsseldatei … nicht lesbar“ | `sudo chown 10001:10001 secret.key && sudo chmod 400 secret.key`, dann `docker compose up -d` |
-| Protokoll zeigt nur die Adresse des Docker-Gateways, Cookie ohne `Secure` | Reverse Proxy läuft nicht auf dem Docker-Host – seine IP in `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` eintragen |
-| Anmeldung als root abgelehnt | Öffentlichen Schlüssel der Druckbrücke in `/root/.ssh/authorized_keys` auf dem IServ eintragen |
+| Protokoll zeigt nur die Adresse des Docker-Gateways, Cookie ohne `Secure` | Reverse Proxy läuft nicht auf dem Docker-Host – seine IP in `SERVDRIVER_FORWARDED_ALLOW_IPS` eintragen |
+| Anmeldung als root abgelehnt | Öffentlichen Schlüssel von ServDriver in `/root/.ssh/authorized_keys` auf dem IServ eintragen |
 | Hostschlüssel hat sich geändert | IServ neu installiert? Fingerabdruck prüfen, beim Standort *Zurücksetzen* und neu bestätigen |
 | `pnputil` meldet Fehler | Treiber unvollständig (fehlende CAB/DLL) oder unsigniert – komplettes Herstellerpaket verwenden |
 | Signatur der Katalogdatei ist nicht gültig | Katalog passt nicht zu den Dateien oder Zertifikat abgelaufen/widerrufen |
 | Treiber ist nicht im Treiberspeicher | Treiberpaket auf dem Rechner fehlgeschlagen – Status des Treiberpakets prüfen |
 | Status bleibt lange auf „Läuft“ | Lauf auf dem Rechner hängt – Rechner neu starten, Pakete erneut zuweisen |
-| Fremdes Paket mit dieser ID | Auf dem IServ gibt es ein gleichnamiges Paket, das nicht aus der Druckbrücke stammt – andere Paket-ID wählen |
+| Fremdes Paket mit dieser ID | Auf dem IServ gibt es ein gleichnamiges Paket, das nicht aus ServDriver stammt – andere Paket-ID wählen |
 
 ---
 
@@ -321,12 +321,12 @@ Paketordner entfernt.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest                                   # Tests (inkl. lokalem SSH-Testserver und TLS)
-DRUCKBRUECKE_DATA_DIR=./data .venv/bin/druckbruecke serve
-DRUCKBRUECKE_DATA_DIR=./data DRUCKBRUECKE_TLS=auto .venv/bin/druckbruecke serve --port 8443   # mit HTTPS
+SERVDRIVER_DATA_DIR=./data .venv/bin/servdriver serve
+SERVDRIVER_DATA_DIR=./data SERVDRIVER_TLS=auto .venv/bin/servdriver serve --port 8443   # mit HTTPS
 ```
 
 ```
-druckbruecke/
+servdriver/
   app.py, cli.py           Webanwendung (FastAPI), Kommandozeile
   server.py, tls.py        Webserver mit eingebautem HTTPS, HTTP-Weiterleitung, Zertifikate
   api/                     REST-API: Sitzung, Verwaltung, Standorte, Treiber, Drucker, Aufträge
@@ -346,13 +346,13 @@ tests/                     pytest
 
 ```bash
 scripts/release.sh                                 # dist/: Programmpaket, install.sh, proxmox.sh, latest.txt, SHA256SUMS
-gh release create v1.1.0 dist/* --title "Druckbrücke 1.1.0" --notes "…"
+gh release create v1.2.0 dist/* --title "ServDriver 1.2.0" --notes "…"
 ```
 
 Die Installer laden `latest.txt` und das Programmpaket aus dem neuesten Release
-(`https://github.com/felix13201/druckbruecke/releases/latest/download`) und prüfen die SHA-256-Prüfsumme. Vorhandene
-Installationen holen sich ein neues Release mit `druckbruecke-update`. Ein anderer Download-Ort lässt sich in
-`BASE_URL` am Anfang beider Skripte eintragen oder beim Aufruf mit `DRUCKBRUECKE_BASE_URL=…` setzen.
+(`https://github.com/felix13201/servdriver/releases/latest/download`) und prüfen die SHA-256-Prüfsumme. Vorhandene
+Installationen holen sich ein neues Release mit `servdriver-update`. Ein anderer Download-Ort lässt sich in
+`BASE_URL` am Anfang beider Skripte eintragen oder beim Aufruf mit `SERVDRIVER_BASE_URL=…` setzen.
 
 ## Grenzen und Ausblick
 
@@ -364,3 +364,8 @@ Installationen holen sich ein neues Release mit `druckbruecke-update`. Ein ander
 
 Getestet mit iserv-deploy 26.10, opsi-client-agent 4.3.15, opsi-script 4.12.18, Windows 11 Pro 25H2 und
 HP Universal Printing PCL 6 8.2 (herstellersigniert).
+
+---
+
+ServDriver ist ein unabhängiges Projekt und steht in keiner Verbindung zur IServ GmbH. „IServ“ ist eine Marke der
+IServ GmbH. Alle Rechte vorbehalten.

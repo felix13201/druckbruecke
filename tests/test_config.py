@@ -6,8 +6,8 @@ import os
 
 import pytest
 
-from druckbruecke import cli
-from druckbruecke.config import ConfigError, load_settings
+from servdriver import cli
+from servdriver.config import ConfigError, load_settings
 
 GOOD_KEY = "x" * 64
 
@@ -15,7 +15,7 @@ GOOD_KEY = "x" * 64
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     for name in list(os.environ):
-        if name.startswith("DRUCKBRUECKE_"):
+        if name.startswith("SERVDRIVER_"):
             monkeypatch.delenv(name)
 
 
@@ -30,17 +30,17 @@ def test_unreadable_secret_file_explains_fix(tmp_path, monkeypatch):
     secret = tmp_path / "secret.key"
     secret.write_text(GOOD_KEY)
     secret.chmod(0)
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY_FILE", str(secret))
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY_FILE", str(secret))
     with pytest.raises(ConfigError, match="chown 10001:10001"):
         load_settings(tmp_path / "data")
 
 
 def test_missing_and_short_secret(tmp_path, monkeypatch):
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY_FILE", str(tmp_path / "fehlt.key"))
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY_FILE", str(tmp_path / "fehlt.key"))
     with pytest.raises(ConfigError, match="fehlt"):
         load_settings(tmp_path / "data")
-    monkeypatch.delenv("DRUCKBRUECKE_SECRET_KEY_FILE")
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", "zu-kurz")
+    monkeypatch.delenv("SERVDRIVER_SECRET_KEY_FILE")
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY", "zu-kurz")
     with pytest.raises(ConfigError, match="zu kurz"):
         load_settings(tmp_path / "data")
 
@@ -52,15 +52,15 @@ def test_missing_and_short_secret(tmp_path, monkeypatch):
     ("TLS", "ja", "off oder auto"),
 ])
 def test_invalid_values(tmp_path, monkeypatch, name, value, message):
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", GOOD_KEY)
-    monkeypatch.setenv(f"DRUCKBRUECKE_{name}", value)
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY", GOOD_KEY)
+    monkeypatch.setenv(f"SERVDRIVER_{name}", value)
     with pytest.raises(ConfigError, match=message):
         load_settings(tmp_path)
 
 
 def test_cli_reports_config_error_without_traceback(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("DRUCKBRUECKE_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", "zu-kurz")
+    monkeypatch.setenv("SERVDRIVER_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY", "zu-kurz")
     with pytest.raises(SystemExit) as exc:
         cli.main(["serve"])
     assert exc.value.code == 2
@@ -74,7 +74,7 @@ ROUTES = ("Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU
 
 
 def test_forwarded_allow_ips_resolves_gateway(tmp_path):
-    from druckbruecke.config import default_gateway, forwarded_allow_ips
+    from servdriver.config import default_gateway, forwarded_allow_ips
 
     routes = tmp_path / "route"
     routes.write_text(ROUTES)
@@ -89,13 +89,13 @@ def test_forwarded_allow_ips_resolves_gateway(tmp_path):
 
 
 def test_tls_settings(tmp_path, monkeypatch):
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", GOOD_KEY)
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY", GOOD_KEY)
     assert load_settings(tmp_path).tls == "off"
-    monkeypatch.setenv("DRUCKBRUECKE_TLS", "auto")
-    monkeypatch.setenv("DRUCKBRUECKE_TLS_NAMES", "druck.schule.local, 10.0.0.5")
-    monkeypatch.setenv("DRUCKBRUECKE_HTTP_REDIRECT_PORT", "80")
+    monkeypatch.setenv("SERVDRIVER_TLS", "auto")
+    monkeypatch.setenv("SERVDRIVER_TLS_NAMES", "druck.schule.local, 10.0.0.5")
+    monkeypatch.setenv("SERVDRIVER_HTTP_REDIRECT_PORT", "80")
     s = load_settings(tmp_path)
     assert (s.tls, s.tls_names, s.http_redirect_port) == ("auto", ("druck.schule.local", "10.0.0.5"), 80)
-    monkeypatch.setenv("DRUCKBRUECKE_HTTP_REDIRECT_PORT", "70000")
+    monkeypatch.setenv("SERVDRIVER_HTTP_REDIRECT_PORT", "70000")
     with pytest.raises(ConfigError, match="höchstens 65535"):
         load_settings(tmp_path)

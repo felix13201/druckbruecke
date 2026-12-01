@@ -14,12 +14,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-logging.getLogger("druckbruecke").setLevel(logging.ERROR)
+logging.getLogger("servdriver").setLevel(logging.ERROR)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from druckbruecke.app import create_app  # noqa: E402
-from druckbruecke.config import load_settings  # noqa: E402
+from servdriver.app import create_app  # noqa: E402
+from servdriver.config import load_settings  # noqa: E402
 
 SAMPLE_INF = r'''; Beispieltreiber (synthetisch)
 [Version]
@@ -121,11 +121,11 @@ class FakeIServ:
     def upload(self, dirs, log):
         self.calls.append(("upload", tuple(d.name for d in dirs)))
         if self.fail_upload:
-            from druckbruecke.iserv import IServError
+            from servdriver.iserv import IServError
 
             raise IServError("Hochladen fehlgeschlagen: Testfehler")
         for d in dirs:
-            self.uploaded[d.name] = json.loads((d / ".druckbruecke").read_text(encoding="utf-8"))
+            self.uploaded[d.name] = json.loads((d / ".servdriver").read_text(encoding="utf-8"))
         log("chkdeploy: Added product")
         return "ok"
 
@@ -143,7 +143,7 @@ class FakeIServ:
 
 @pytest.fixture()
 def settings(tmp_path, monkeypatch):
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", "test-secret-key-fuer-die-druckbruecke-tests")
+    monkeypatch.setenv("SERVDRIVER_SECRET_KEY", "test-secret-key-fuer-servdriver-tests")
     return load_settings(tmp_path / "data")
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from druckbruecke.security import (SecretBox, generate_ed25519, hash_password, load_private_key, password_problem,
+from servdriver.security import (SecretBox, generate_ed25519, hash_password, load_private_key, password_problem,
                                    ssh_fingerprint, verify_password)
 
 
@@ -30,8 +30,8 @@ def test_secret_box():
 
 
 def test_generate_and_import_key():
-    private, public = generate_ed25519("druckbruecke-test")
-    assert public.startswith("ssh-ed25519 ") and public.endswith("druckbruecke-test")
+    private, public = generate_ed25519("servdriver-test")
+    assert public.startswith("ssh-ed25519 ") and public.endswith("servdriver-test")
     assert ssh_fingerprint(public).startswith("SHA256:")
     pem, key_type, pub2 = load_private_key(private)
     assert key_type == "ssh-ed25519"

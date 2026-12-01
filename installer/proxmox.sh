@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Druckbrücke – auf einem Proxmox-VE-Host einen Container anlegen und die Druckbrücke darin installieren
+# ServDriver – auf einem Proxmox-VE-Host einen Container anlegen und ServDriver darin installieren
 #
-#   bash -c "$(curl -fsSL https://github.com/felix13201/druckbruecke/releases/latest/download/proxmox.sh)"
+#   bash -c "$(curl -fsSL https://github.com/felix13201/servdriver/releases/latest/download/proxmox.sh)"
 #
 # Ohne Optionen führt ein Dialog durch die Einrichtung. Für Automatisierung:
 #   --unattended  --ctid N  --hostname NAME  --cores N  --memory MB  --disk GB  --storage NAME
@@ -11,11 +11,11 @@
 set -Eeuo pipefail
 export LC_ALL=C.UTF-8
 
-BASE_URL="${DRUCKBRUECKE_BASE_URL:-https://github.com/felix13201/druckbruecke/releases/latest/download}"
-TITLE="Druckbrücke für Proxmox VE"
+BASE_URL="${SERVDRIVER_BASE_URL:-https://github.com/felix13201/servdriver/releases/latest/download}"
+TITLE="ServDriver für Proxmox VE"
 
 UNATTENDED=0
-CTID="" HN="druckbruecke" CORES=2 MEMORY=2048 SWAP=512 DISK=8 STORAGE="" TSTORAGE="" BRIDGE="" IP="dhcp" GW="" VLAN=""
+CTID="" HN="servdriver" CORES=2 MEMORY=2048 SWAP=512 DISK=8 STORAGE="" TSTORAGE="" BRIDGE="" IP="dhcp" GW="" VLAN=""
 PASSWORD="" TEMPLATE="" CREATED=0
 
 # ---------------------------------------------------------------- Ausgabe
@@ -29,7 +29,7 @@ step() { CURRENT_STEP="$1"; if [ -n "$CL" ]; then printf '  %s⏳%s %s …' "$Y"
 ok() { printf '%s  %s✓%s %s\n' "$CL" "$G" "$N" "${1:-$CURRENT_STEP}"; CURRENT_STEP=""; }
 warn() { printf '%s  %s!%s %s\n' "$CL" "$Y" "$N" "$1"; }
 die() { printf '%s  %s✗ %s%s\n' "$CL" "$R" "$1" "$N" >&2; offer_cleanup; exit 1; }
-LOG_FILE=$(mktemp /tmp/druckbruecke-proxmox.XXXXXX.log)
+LOG_FILE=$(mktemp /tmp/servdriver-proxmox.XXXXXX.log)
 run() { echo "+ $*" >>"$LOG_FILE"; "$@" >>"$LOG_FILE" 2>&1; }
 
 interactive() { [ "$UNATTENDED" = 0 ] && [ -t 0 ] && [ -t 1 ]; }
@@ -206,10 +206,10 @@ summary_text() {
 
 dialogs() {
   interactive || return 0
-  whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --yes-button "Weiter" --no-button "Abbrechen" --yesno "Dieses Skript legt einen Debian-Container an und installiert darin die Druckbrücke:
+  whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --yes-button "Weiter" --no-button "Abbrechen" --yesno "Dieses Skript legt einen Debian-Container an und installiert darin ServDriver:
 Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung verteilen.
 
-Die Druckbrücke läuft danach mit HTTPS; alles Weitere geschieht im Browser." 13 74 || abort
+ServDriver läuft danach mit HTTPS; alles Weitere geschieht im Browser." 13 74 || abort
   choose_storage
   local choice
   choice=$(whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --menu "Einstellungen für den Container" 14 74 2 \
@@ -220,7 +220,7 @@ Die Druckbrücke läuft danach mit HTTPS; alles Weitere geschieht im Browser." 1
 
 $(summary_text)
 
-Container jetzt anlegen und die Druckbrücke installieren?" 18 74 || abort
+Container jetzt anlegen und ServDriver installieren?" 18 74 || abort
 }
 
 check_values() {
@@ -260,15 +260,15 @@ create_container() {
   run pct create "$CTID" "$TSTORAGE:vztmpl/$TEMPLATE" \
     --hostname "$HN" --cores "$CORES" --memory "$MEMORY" --swap "$SWAP" \
     --rootfs "$STORAGE:$DISK" --net0 "$net" --unprivileged 1 --features nesting=1 \
-    --onboot 1 --ostype debian --timezone host --tags druckbruecke \
-    --description "Druckbrücke – wird eingerichtet …"
+    --onboot 1 --ostype debian --timezone host --tags servdriver \
+    --description "ServDriver – wird eingerichtet …"
   CREATED=1
   run pct start "$CTID"
   ok "Container $CTID ($HN) angelegt und gestartet"
 }
 
 in_ct() { pct exec "$CTID" -- "$@"; }
-# pct exec setzt PATH=/sbin:/bin:/usr/sbin:/usr/bin – die Befehle der Druckbrücke daher mit vollem Pfad
+# pct exec setzt PATH=/sbin:/bin:/usr/sbin:/usr/bin – die Befehle von ServDriver daher mit vollem Pfad
 CT_BIN=/usr/local/bin
 
 wait_network() {
@@ -323,25 +323,25 @@ install_app() {
   local self="${BASH_SOURCE[0]:-}" script_dir=""
   [ -f "$self" ] && script_dir=$(cd "$(dirname "$self")" && pwd)
   if [ -n "$script_dir" ] && [ -f "$script_dir/install.sh" ]; then
-    pct push "$CTID" "$script_dir/install.sh" /root/druckbruecke-install.sh
+    pct push "$CTID" "$script_dir/install.sh" /root/servdriver-install.sh
   else
-    in_ct curl -fsSL --retry 3 "$BASE_URL/install.sh" -o /root/druckbruecke-install.sh \
+    in_ct curl -fsSL --retry 3 "$BASE_URL/install.sh" -o /root/servdriver-install.sh \
       || die "install.sh konnte im Container nicht geladen werden ($BASE_URL)."
   fi
-  if ! pct exec "$CTID" -- env DRUCKBRUECKE_BASE_URL="$BASE_URL" bash /root/druckbruecke-install.sh --unattended 2>&1 \
+  if ! pct exec "$CTID" -- env SERVDRIVER_BASE_URL="$BASE_URL" bash /root/servdriver-install.sh --unattended 2>&1 \
       | relay; then
-    die "Die Installation im Container ist fehlgeschlagen (Protokoll im Container: /var/log/druckbruecke-installer.log)."
+    die "Die Installation im Container ist fehlgeschlagen (Protokoll im Container: /var/log/servdriver-installer.log)."
   fi
-  in_ct rm -f /root/druckbruecke-install.sh
+  in_ct rm -f /root/servdriver-install.sh
 }
 
 finish() {
   local ip url code fp
   ip=$(in_ct hostname -I 2>/dev/null | awk '{print $1}')
   url="https://${ip:-$HN}"
-  code=$(in_ct "$CT_BIN/druckbruecke" setup-code 2>/dev/null || true)
-  fp=$(in_ct "$CT_BIN/druckbruecke" info 2>/dev/null | sed -n 's/^Fingerabdruck: *//p' || true)
-  pct set "$CTID" --description "## Druckbrücke
+  code=$(in_ct "$CT_BIN/servdriver" setup-code 2>/dev/null || true)
+  fp=$(in_ct "$CT_BIN/servdriver" info 2>/dev/null | sed -n 's/^Fingerabdruck: *//p' || true)
+  pct set "$CTID" --description "## ServDriver
 
 Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung.
 
@@ -349,27 +349,27 @@ Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung.
 
 Im Container (Konsole oder \`pct enter $CTID\`):
 
-- \`druckbruecke info\` – Adresse, Einrichtungscode, Zertifikat
-- \`druckbruecke-update\` – auf die neueste Version aktualisieren
-- \`systemctl status druckbruecke\` – Dienststatus
+- \`servdriver info\` – Adresse, Einrichtungscode, Zertifikat
+- \`servdriver-update\` – auf die neueste Version aktualisieren
+- \`systemctl status servdriver\` – Dienststatus
 
-Vom Proxmox-Host aus aktualisieren: \`pct exec $CTID -- $CT_BIN/druckbruecke-update\`" >>"$LOG_FILE" 2>&1 || true
+Vom Proxmox-Host aus aktualisieren: \`pct exec $CTID -- $CT_BIN/servdriver-update\`" >>"$LOG_FILE" 2>&1 || true
 
   echo
-  printf '  %s%sDie Druckbrücke ist bereit.%s\n\n' "$B" "$G" "$N"
+  printf '  %s%sServDriver ist bereit.%s\n\n' "$B" "$G" "$N"
   printf '  Container:           %s (%s)\n' "$CTID" "$HN"
   printf '  Im Browser öffnen:   %s%s%s\n' "$B" "$url" "$N"
   [ -n "$code" ] && printf '  Einrichtungscode:    %s%s%s\n' "$B" "$code" "$N"
   [ -n "$fp" ] && printf '  %sZertifikat (SHA-256): %s%s\n' "$D" "$fp" "$N"
   printf '\n  %sDer Browser warnt beim ersten Aufruf, weil das Zertifikat selbst erzeugt ist – das ist erwartet.\n' "$D"
-  printf '  Update später:  pct exec %s -- %s/druckbruecke-update%s\n\n' "$CTID" "$CT_BIN" "$N"
+  printf '  Update später:  pct exec %s -- %s/servdriver-update%s\n\n' "$CTID" "$CT_BIN" "$N"
   if interactive; then
-    whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --msgbox "Die Druckbrücke ist bereit.
+    whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --msgbox "ServDriver ist bereit.
 
 Im Browser öffnen:  $url
 ${code:+Einrichtungscode:   $code
 }
-Der Browser warnt beim ersten Aufruf, weil das Zertifikat selbst erzeugt ist – das ist erwartet. Ein Zertifikat eurer Firmen-CA lässt sich in der Druckbrücke hochladen.
+Der Browser warnt beim ersten Aufruf, weil das Zertifikat selbst erzeugt ist – das ist erwartet. Ein Zertifikat eurer Firmen-CA lässt sich in ServDriver hochladen.
 
 Adresse und Code stehen auch in den Notizen des Containers." 18 76 || true
   fi

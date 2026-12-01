@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Release bauen: dist/ enthält danach alles, was als Release-Dateien veröffentlicht wird.
 #
-#   scripts/release.sh            → dist/druckbruecke-<version>-py3-none-any.whl, install.sh, proxmox.sh,
+#   scripts/release.sh            → dist/servdriver-<version>-py3-none-any.whl, install.sh, proxmox.sh,
 #                                   latest.txt (Prüfsumme + Dateiname des Pakets), SHA256SUMS
 #
 # Die Installer laden von BASE_URL (Standard: neuestes GitHub-Release) zuerst latest.txt und dann das Paket.
@@ -20,7 +20,7 @@ import hashlib
 from pathlib import Path
 
 dist = Path("dist")
-wheels = sorted(dist.glob("druckbruecke-*.whl"))
+wheels = sorted(dist.glob("servdriver-*.whl"))
 assert len(wheels) == 1, wheels
 sums = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(dist.iterdir()) if f.is_file()}
 (dist / "latest.txt").write_text(f"{sums[wheels[0].name]}  {wheels[0].name}\n")
