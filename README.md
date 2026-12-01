@@ -325,19 +325,6 @@ DRUCKBRUECKE_DATA_DIR=./data .venv/bin/druckbruecke serve
 DRUCKBRUECKE_DATA_DIR=./data DRUCKBRUECKE_TLS=auto .venv/bin/druckbruecke serve --port 8443   # mit HTTPS
 ```
 
-### Release veröffentlichen
-
-```bash
-scripts/release.sh                                 # dist/: Programmpaket, install.sh, proxmox.sh, latest.txt, SHA256SUMS
-gh release create v1.1.0 dist/* --title "Druckbrücke 1.1.0" --notes "…"
-```
-
-Die Installer laden `latest.txt` und das Programmpaket von
-`https://github.com/felix13201/druckbruecke/releases/latest/download` und prüfen die SHA-256-Prüfsumme. Das funktioniert
-nur, wenn die Release-Dateien öffentlich abrufbar sind (öffentliches Repository oder eigenes öffentliches
-Release-Repository). Ein anderer Ort lässt sich in `BASE_URL` am Anfang beider Skripte eintragen oder beim Aufruf mit
-`DRUCKBRUECKE_BASE_URL=…` setzen.
-
 ```
 druckbruecke/
   app.py, cli.py           Webanwendung (FastAPI), Kommandozeile
@@ -354,6 +341,18 @@ installer/                 install.sh (Debian/Ubuntu), proxmox.sh (Container auf
 scripts/release.sh         Release-Dateien bauen
 tests/                     pytest
 ```
+
+### Release veröffentlichen
+
+```bash
+scripts/release.sh                                 # dist/: Programmpaket, install.sh, proxmox.sh, latest.txt, SHA256SUMS
+gh release create v1.1.0 dist/* --title "Druckbrücke 1.1.0" --notes "…"
+```
+
+Die Installer laden `latest.txt` und das Programmpaket aus dem neuesten Release
+(`https://github.com/felix13201/druckbruecke/releases/latest/download`) und prüfen die SHA-256-Prüfsumme. Vorhandene
+Installationen holen sich ein neues Release mit `druckbruecke-update`. Ein anderer Download-Ort lässt sich in
+`BASE_URL` am Anfang beider Skripte eintragen oder beim Aufruf mit `DRUCKBRUECKE_BASE_URL=…` setzen.
 
 ## Grenzen und Ausblick
 
