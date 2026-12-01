@@ -1,170 +1,270 @@
-# Druckerverteilung
+# Druckbrücke
 
-Windows-Drucker mit **Herstellertreiber** über die **IServ-Softwareverteilung** bereitstellen, ohne IPP-Everywhere.
-Der Ablauf entspricht dem Windows-Assistenten „Drucker hinzufügen“:
+**Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung bereitstellen – zentral, nachvollziehbar, ohne IPP Everywhere.**
 
-1. **Treiber** wählen (einmal importieren: entpackter Ordner oder ZIP von der Hersteller-Website)
-2. **Modell** wählen (Hersteller links, Modelle rechts, mit Suche)
-3. **IP-Adresse** und Druckername eingeben
-4. **Verteilen**: Pakete auf den IServ hochladen und Rechnern zuweisen (oder Räumen über Zusammenstellungen)
+Die Druckbrücke ist eine Webanwendung für Systembetreuer, die mehrere Schulen mit IServ betreuen. Ein Drucker
+entsteht in vier Schritten – wie im Windows-Assistenten „Drucker hinzufügen“:
 
-Auf den Windows-Rechnern installiert die Softwareverteilung dann den Treiber in den Treiberspeicher, richtet einen
-Standard-TCP/IP-Anschluss (RAW 9100 oder LPR, mit SNMP) ein und legt den Drucker an.
+1. **Treiber** wählen – einmal hochgeladen, steht er allen Standorten zur Verfügung
+2. **Modell** wählen – Hersteller links, Modelle rechts, mit Suche
+3. **IP-Adresse** und Druckername eintragen – Erreichbarkeit lässt sich direkt aus dem Schulnetz prüfen
+4. **Verteilen** – Pakete auf den IServ hochladen und Rechnern zuweisen (Räume über IServ-Zusammenstellungen)
+
+Auf den Windows-Rechnern installiert die IServ-Softwareverteilung dann den Herstellertreiber, einen
+Standard-TCP/IP-Anschluss (RAW 9100 oder LPR, mit SNMP für die automatische Erkennung von Duplex, Fächern, Finisher)
+und den Drucker – mit allen Funktionen des Herstellertreibers.
 
 ---
 
-## Voraussetzungen
+## Funktionen
 
-| Wo | Was |
-|---|---|
-| Admin-Rechner (macOS, Windows oder Linux) | Python 3.9 oder neuer (ohne Zusatzpakete), OpenSSH-Client (`ssh`), Browser |
-| IServ | Modul Softwareverteilung (`iserv-deploy`), SSH-Zugang als `root` mit Schlüssel |
-| Windows-Clients | in der Softwareverteilung (Tag „Softwareverteilung“, opsi-client-agent installiert), Windows 10/11 x64 |
-| Treiber | Windows-x64-Treiber als INF (`Class=Printer`, `NTamd64`), **signiert** (Katalogdatei `.cat`) |
+- **Mehrere Schulen**: beliebig viele IServ-Server („Standorte“), Zugriff per SSH mit eigenem Schlüssel, Hostschlüssel
+  wird einmalig bestätigt und danach fest geprüft
+- **Treiberbibliothek**: Upload als ZIP, EXE, CAB oder 7z (Drag & Drop); Modelle, Version, Architektur und
+  **Signatur** (WHQL oder herstellersigniert) werden automatisch erkannt; doppelte Treiber werden abgewiesen
+- **Drucker-Assistent** mit Prüfung aller Angaben, Voreinstellungen (Papier, Duplex, Farbe), Kopieren auf andere Standorte
+- **Verteilung**: Live-Status je Rechner (installiert, vorgemerkt, fehlgeschlagen), Zuweisen und Entfernen für ausgewählte
+  Rechner oder ganze Räume, „sofort anwenden“, Hochladen einzelner oder aller Drucker eines Standorts
+- **Saubere Versionierung**: Pakete werden nur bei inhaltlichen Änderungen neu verteilt; IServ installiert geänderte
+  Pakete automatisch auf allen Rechnern neu, auf denen sie bereits installiert sind
+- **Aufträge mit Live-Protokoll** für alle Vorgänge am IServ
+- **Benutzer und Rollen** (Administrator, Techniker), **Protokoll** aller Änderungen (wer, wann, was, von wo)
+- **Sicherheit**: Sitzungen mit CSRF-Schutz, Kontosperre nach Fehlversuchen, strenge Content-Security-Policy,
+  verschlüsselt gespeicherte SSH-Schlüssel, nur eigene Pakete werden auf dem IServ verändert
 
-Treiber, die nur als EXE ausgeliefert werden, vorher entpacken (z. B. mit 7-Zip „Entpacken nach …“). Ist 7-Zip
-installiert (`brew install sevenzip` bzw. 7-Zip für Windows), kann die Anwendung EXE/CAB-Pakete selbst entpacken.
+---
 
-## Starten
+## Installation (Docker)
 
-```bash
-python3 druckerverteilung.py
-```
-
-Oder per Doppelklick: `Druckerverteilung starten.command` (macOS) bzw. `Druckerverteilung starten.bat` (Windows).
-Der Browser öffnet sich mit `http://127.0.0.1:8765/…`. Die Anwendung ist nur von diesem Rechner aus erreichbar und
-mit einem Sitzungsschlüssel geschützt. Beim ersten Start unter **Einstellungen** den IServ eintragen
-(interne IP oder Hostname des IServ, Benutzer `root`, z. B. Schlüssel `~/.ssh/id_ed25519`) und **Verbindung testen**.
-
-Daten (Treiberbibliothek, Druckerliste, erzeugte Pakete) liegen unter
-`~/Library/Application Support/Druckerverteilung` (macOS), `%APPDATA%\Druckerverteilung` (Windows) bzw.
-`~/.local/share/druckerverteilung` (Linux).
-
-Nur Modelle einer Treiber-INF anzeigen (ohne Oberfläche):
+Voraussetzung: ein Linux-Server oder eine VM im Firmennetz mit Docker und Docker Compose, der die IServ-Server per SSH
+(Port 22) erreicht.
 
 ```bash
-python3 druckerverteilung.py scan ~/Downloads/HP_UPD_PCL6
+git clone https://github.com/felix13201/druckerverteilung.git druckbruecke && cd druckbruecke
+openssl rand -base64 48 > secret.key && chmod 600 secret.key   # einmalig – gut aufbewahren!
+docker compose up -d --build
+docker compose logs druckbruecke | grep Einrichtungscode
 ```
 
-## Was erzeugt wird
+`secret.key` verschlüsselt die gespeicherten SSH-Schlüssel. Ohne diese Datei lassen sich die Schlüssel nach einer
+Wiederherstellung nicht mehr lesen – deshalb getrennt von den Daten sichern.
 
-Je Drucker entstehen zwei gewöhnliche Softwarepakete (opsi-Format, `localboot`):
+Anschließend im Browser die Adresse der Druckbrücke öffnen, den **Einrichtungscode** aus dem Protokoll eingeben und
+den ersten Administrator anlegen.
 
-| Paket | Beispiel-ID | Inhalt |
+### HTTPS über einen Reverse Proxy
+
+Die mitgelieferte `docker-compose.yml` bindet die Druckbrücke nur an `127.0.0.1:8080`. Davor gehört ein Reverse Proxy
+mit TLS, z. B. Caddy auf demselben Server:
+
+```
+druckbruecke.firma.local {
+    tls internal              # oder ein Zertifikat der Firmen-CA
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Ebenso möglich: nginx, Traefik oder die WAF einer Sophos-Firewall. Läuft der Proxy nicht auf demselben Host, dessen
+Adresse in `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` eintragen, damit HTTPS und die Client-IP erkannt werden. Cookies werden
+bei HTTPS automatisch als `Secure` gesetzt.
+
+Für einen ersten Test im internen Netz ohne Proxy in `docker-compose.yml` `ports: ["8080:8080"]` verwenden.
+
+### Einstellungen (Umgebungsvariablen)
+
+| Variable | Standard | Bedeutung |
 |---|---|---|
-| Treiberpaket | `druckertreiber-hp-hpcu360u` | Treiberordner der INF; nimmt den Treiber per `pnputil /add-driver` in den Windows-Treiberspeicher auf |
-| Druckerpaket | `drucker-r101-farbdrucker` | `printer.json` (Name, Modell, IP, Anschluss, Voreinstellungen); installiert den Druckertreiber für das Modell, den TCP/IP-Anschluss und den Drucker |
+| `DRUCKBRUECKE_DATA_DIR` | `/data` (Container) | Datenbank, Treiber, erzeugte Pakete |
+| `DRUCKBRUECKE_SECRET_KEY` / `…_SECRET_KEY_FILE` | Datei im Datenverzeichnis | Schlüssel für gespeicherte SSH-Schlüssel |
+| `DRUCKBRUECKE_HOST`, `DRUCKBRUECKE_PORT` | `0.0.0.0`, `8080` | Adresse des Webservers |
+| `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Vertrauenswürdige Reverse Proxys |
+| `DRUCKBRUECKE_COOKIE_SECURE` | `auto` | `auto`, `true` oder `false` |
+| `DRUCKBRUECKE_SESSION_IDLE_MINUTES` | `480` | Abmeldung nach Inaktivität |
+| `DRUCKBRUECKE_SESSION_MAX_HOURS` | `72` | Maximale Sitzungsdauer |
+| `DRUCKBRUECKE_MAX_UPLOAD_MB` | `2048` | Größte erlaubte Treiberdatei |
+| `DRUCKBRUECKE_JOB_WORKERS` | `4` | Parallele Aufträge (je Standort immer nacheinander) |
 
-Das Druckerpaket hängt per `[ProductDependency]` vom Treiberpaket ab. IServ setzt das Treiberpaket deshalb beim
-Zuweisen **automatisch** mit und installiert es vorher. Mehrere Drucker mit demselben Treiber teilen sich ein
-Treiberpaket. Der Treiber liegt also nur einmal auf dem Server.
+### Ohne Docker
 
-Auf dem Client (als SYSTEM, 64-Bit-PowerShell, gestartet von opsi-script):
+```bash
+python3 -m venv .venv && .venv/bin/pip install .
+DRUCKBRUECKE_DATA_DIR=/var/lib/druckbruecke .venv/bin/druckbruecke serve --host 0.0.0.0 --port 8080
+```
 
-- Treiberpaket: Dateien nach `C:\opsi.org\tmp\<paket>` kopieren, Prüfsumme der INF prüfen, Signatur der
-  Katalogdatei prüfen, `pnputil /add-driver` (mit 5-Minuten-Grenze).
-  **Herstellersignierte Treiber** (z. B. HP, viele Kopierer-Treiber; nicht von Microsoft/WHQL signiert): Ist die
-  Signatur gültig, wird das Zertifikat des Herstellers unter „Vertrauenswürdige Herausgeber“ (Computer) eingetragen,
-  so wie es die Installer der Hersteller auch tun. Ohne diesen Eintrag fragt Windows „Möchten Sie diese
-  Gerätesoftware installieren?“ auf dem Desktop des angemeldeten Benutzers, und die Installation bleibt hängen.
-  Der Eintrag bleibt auch nach dem Entfernen bestehen.
-- Druckerpaket: genau die verteilte Treiberversion (per SHA-256 der INF im Treiberspeicher gesucht) mit
-  `Add-PrinterDriver` installieren, `Add-PrinterPort` (Name `IP_<adresse>`), `Add-Printer`, danach
-  Papierformat/Duplex/Farbe per `Set-PrintConfiguration`
-- Bei geändertem Namen wird der vorhandene Drucker umbenannt (Benutzereinstellungen bleiben). Bei geänderter IP wird
-  der alte Anschluss entfernt, sobald ihn kein Drucker mehr nutzt.
-- Entfernen: Drucker und unbenutzten Anschluss löschen. Der Treiber wird nur entfernt, wenn ihn kein Drucker mehr
-  nutzt (auch nicht manuell angelegte).
-- Protokoll: `C:\opsi.org\log\druckerverteilung_<paket>.log`. Es wird zusätzlich in das Softwareverteilungs-Protokoll
-  des Rechners im IServ übernommen.
-- Zeitgrenze: opsi-script wartet höchstens 30 Minuten (Treiber) bzw. 15 Minuten (Drucker) auf PowerShell. Als
-  erfolgreich gilt ein Lauf nur, wenn das Skript am Ende die Datei `ergebnis.ok` geschrieben hat, sonst meldet IServ
-  „fehlgeschlagen“ statt dauerhaft „installing“.
-
-Pakete der Druckerverteilung tragen die Datei `.druckerverteilung`. Die Anwendung überschreibt auf dem IServ nur
-Pakete mit dieser Markierung. Fremde Pakete gleicher ID werden nie angetastet.
+Für EXE- und CAB-Treiber muss `7z` installiert sein (Debian: `p7zip-full`).
 
 ---
 
-## Anleitung: Einspielen in IServ
+## IServ anbinden
 
-### A) Mit der Anwendung (empfohlen)
-
-1. Drucker anlegen (Schritte 1–3), dann in Schritt 4 **Auf IServ hochladen**.
-   Die Anwendung kopiert beide Pakete nach `/srv/deploy/install/<paket-id>/` und führt `chkdeploy` aus.
-   Unveränderte Pakete (z. B. ein bereits vorhandenes Treiberpaket) werden übersprungen.
-2. **Rechner zuweisen**: **Rechner laden**, Rechner (oder per Raumfilter alle Rechner eines Raums) anhaken,
-   **Zuweisen**. Das entspricht `iservdeploy <rechner> -i <treiberpaket> -i <druckerpaket>`. Das Treiberpaket wird
-   ausdrücklich mit vorgemerkt, weil IServ eine fehlgeschlagene Abhängigkeit nicht von selbst erneut vormerkt. Die Installation läuft beim nächsten
-   Start bzw. der nächsten Anmeldung des Rechners, mit „sofort anwenden“ bei eingeschalteten Rechnern direkt.
-3. **Räume dauerhaft versorgen**: In der IServ-Verwaltung unter **Netzwerk › Softwarepakete** eine
-   **Zusammenstellung** anlegen (z. B. „Drucker Raum 101“), das Druckerpaket aufnehmen und die Zusammenstellung dem
-   Raum zuweisen. So bekommen auch später in den Raum aufgenommene Rechner den Drucker.
-4. **Kontrolle**: **Status** in der Anwendung zeigt je Rechner „installiert“, „fehlgeschlagen“ oder
-   „vorgemerkt“. Details stehen im Protokoll des Rechners in der IServ-Softwareverteilung.
-
-### B) Von Hand (z. B. ohne SSH vom Admin-Rechner)
-
-1. In der Anwendung **Nur lokal erzeugen**. Die Paketordner liegen im Datenverzeichnis unter `build/`.
-2. Beide Ordner auf den IServ kopieren und übernehmen (als root):
+1. **SSH-Schlüssel erzeugen**: *Verwaltung › SSH-Schlüssel › Schlüssel erzeugen*.
+2. **Schlüssel auf dem IServ eintragen** (einmalig je IServ, als root). Der fertige Befehl mit Schlüssel steht beim
+   Anlegen des Standorts zum Kopieren bereit:
    ```bash
-   cd ~/Library/"Application Support"/Druckerverteilung/build
-   tar -czf - druckertreiber-hp-hpcu360u drucker-r101-farbdrucker | ssh root@iserv 'tar -xzf - -C /srv/deploy/install --no-same-owner && chkdeploy'
+   echo 'ssh-ed25519 AAAA… druckbruecke-Standard' >> /root/.ssh/authorized_keys
    ```
-   `chkdeploy` meldet „Added product …“ bzw. „Updated product …“.
-3. Zuweisen wie unter A), in der Weboberfläche (Netzwerk › Softwarepakete) oder auf dem IServ mit
-   `iservdeploy PC01 PC02 -i drucker-r101-farbdrucker`.
+3. **Standort anlegen**: *Standorte › Standort hinzufügen* – interne Adresse des IServ, optional die Adresse der
+   IServ-Weboberfläche (für Direktlinks).
+4. **Verbindung prüfen** und den **Hostschlüssel bestätigen**. Den angezeigten Fingerabdruck auf dem IServ vergleichen:
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Ändert sich der Schlüssel später, verweigert die Druckbrücke
+   die Verbindung (Schutz gegen untergeschobene Server).
 
-### Änderungen und Aktualisierungen
+Die Prüfung zeigt außerdem die Version der Softwareverteilung, ob automatische Updates aktiv sind und den freien Platz.
 
-- **IP, Name, Standort oder Voreinstellungen ändern**: Drucker links auswählen, in Schritt 3 ändern, erneut
-  **Auf IServ hochladen**. Die Paketversion steigt automatisch. IServ installiert geänderte Pakete auf allen
-  Rechnern neu, auf denen sie schon installiert sind (sofern in IServ die automatischen Updates der
-  Softwareverteilung aktiv sind).
-- **Neue Treiberversion**: neuen Treiber importieren, beim Drucker in Schritt 1 und 2 auswählen, hochladen. Hat die
-  INF denselben Namen, behält das Treiberpaket seine ID und wird als neue Version verteilt.
-- **Drucker entfernen**: in Schritt 4 Rechner auswählen und **Vom Rechner entfernen** (entspricht
-  `iservdeploy <rechner> -r <paket>`), bei Zusammenstellungen das Paket dort herausnehmen und entfernen. Erst danach
-  den Drucker aus der Liste der Anwendung und ggf. den Paketordner auf dem IServ löschen.
+Voraussetzungen am IServ: Modul Softwareverteilung (`iserv-deploy`), Windows-Rechner mit dem Tag „Softwareverteilung“
+(opsi-client-agent installiert), Windows 10/11 x64.
 
-### Fehlersuche
+---
+
+## Bedienung
+
+### Treiber hochladen
+
+*Treiber* – Paket des Herstellers per Drag & Drop hochladen, z. B. „Universal Print Driver“ als ZIP. Die Druckbrücke
+sucht alle Drucker-INF-Dateien (`Class=Printer`, x64) und zeigt Hersteller, Version, Modelle und Signatur:
+
+- **WHQL** – von Microsoft signiert
+- **Herstellersigniert** – z. B. HP, Kyocera, Canon. Bei der Installation trägt die Druckbrücke den Hersteller als
+  „Vertrauenswürdigen Herausgeber“ ein (wie die Installer der Hersteller), sonst würde Windows nachfragen
+- **Unsigniert** – kann Windows nicht unbeaufsichtigt installieren
+
+### Drucker anlegen und verteilen
+
+1. *Drucker › Neuer Drucker*: Standort und Treiber, dann Modell, dann Name, IP-Adresse, ggf. Anschluss und
+   Voreinstellungen. **Prüfen** testet die Erreichbarkeit vom IServ aus – also aus dem Schulnetz.
+2. **Speichern und hochladen**: Es entstehen zwei Pakete in `/srv/deploy/install` – ein Treiberpaket (von allen Druckern
+   mit diesem Treiber gemeinsam genutzt) und das Druckerpaket. `chkdeploy` übernimmt sie in die Softwareverteilung.
+3. **Verteilung**: Rechner auswählen (Filter nach Raum, Status) und **Zuweisen**. Mit „sofort anwenden“ installieren
+   eingeschaltete Rechner direkt, sonst beim nächsten Start.
+4. **Ganze Räume dauerhaft**: In der IServ-Verwaltung (*Netzwerk › Softwarepakete › Zusammenstellungen*) eine
+   Zusammenstellung mit dem Druckerpaket anlegen und dem Raum zuweisen – dann bekommen auch später hinzukommende
+   Rechner den Drucker. Die Druckbrücke verlinkt die Seite direkt.
+
+### Ändern, aktualisieren, entfernen
+
+- **IP, Name, Voreinstellungen ändern**: *Bearbeiten*, danach *Erneut hochladen*. Die Paketversion steigt, IServ
+  installiert den Drucker auf allen betroffenen Rechnern neu (bei aktiven automatischen Updates). Der Drucker wird
+  umbenannt, ein nicht mehr genutzter alter Anschluss entfernt.
+- **Neue Treiberversion**: Treiber hochladen, beim Drucker unter *Bearbeiten* auswählen, dann auf der Standortseite
+  **Alle hochladen** – alle geänderten Pakete gehen in einem Durchgang auf den IServ.
+- **Kopieren**: gleicher Drucker für einen anderen Raum oder eine andere Schule.
+- **Von Rechnern entfernen**: unter *Verteilung* Rechner auswählen, *Entfernen*.
+- **Löschen**: entfernt Druckerpaket (und ein nicht mehr benötigtes Treiberpaket) vom IServ – erst möglich, wenn der
+  Drucker auf keinem Rechner mehr installiert ist.
+- **ZIP**: Pakete zum Einspielen von Hand herunterladen (in `/srv/deploy/install` entpacken, dann `chkdeploy`).
+
+### Rollen
+
+| | Administrator | Techniker |
+|---|---|---|
+| Treiber hochladen, Drucker anlegen, verteilen, zuweisen | ✓ | ✓ |
+| Verbindung prüfen, Status ansehen, Protokoll lesen | ✓ | ✓ |
+| Standorte und Hostschlüssel verwalten | ✓ | – |
+| SSH-Schlüssel, Benutzer, Einstellungen | ✓ | – |
+
+---
+
+## Was auf den Windows-Rechnern passiert
+
+opsi-script startet als SYSTEM eine 64-Bit-PowerShell (Windows PowerShell 5.1), die Dateien liegen dabei lokal in
+`C:\opsi.org\tmp\<paket>`.
+
+**Treiberpaket**
+1. Prüfsumme der INF prüfen, Signatur der Katalogdatei prüfen (`Get-AuthenticodeSignature`)
+2. Bei herstellersignierten Treibern: Herausgeber unter *Vertrauenswürdige Herausgeber* (Computer) eintragen
+3. `pnputil /add-driver` (höchstens 5 Minuten) – Treiber im Windows-Treiberspeicher
+
+**Druckerpaket**
+1. Genau die verteilte Treiberversion im Treiberspeicher suchen (SHA-256 der INF) und für das Modell installieren
+2. Standard-TCP/IP-Anschluss `IP_<adresse>` anlegen oder angleichen
+3. Drucker anlegen oder angleichen (bei geändertem Namen umbenennen), Papierformat, Duplex und Farbe setzen
+
+**Entfernen**: Drucker und unbenutzten Anschluss löschen. Ein Treiber wird nur entfernt, wenn ihn kein Drucker mehr
+nutzt – auch keiner, der von Hand angelegt wurde.
+
+**Protokoll**: `C:\opsi.org\log\druckbruecke_<paket>.log`, zusätzlich im Softwareverteilungs-Protokoll des Rechners im
+IServ. opsi-script wartet höchstens 30 bzw. 15 Minuten; als erfolgreich gilt ein Lauf nur, wenn das Skript zum Schluss
+die Erfolgsdatei geschrieben hat – Hänger erscheinen in IServ als „fehlgeschlagen“.
+
+---
+
+## Sicherheit
+
+- Webanwendung nur über HTTPS (Reverse Proxy) und nur im internen Netz/VPN erreichbar machen – sie hat root-Zugriff auf
+  die IServ-Server.
+- Passwörter: scrypt; Sitzungen serverseitig, Cookie `HttpOnly` + `SameSite=Strict`, zusätzlich CSRF-Token;
+  Konto-Sperre für 10 Minuten nach 5 Fehlversuchen, Begrenzung je IP-Adresse.
+- Ersteinrichtung nur mit dem Einrichtungscode aus dem Server-Protokoll.
+- SSH-Schlüssel verschlüsselt (Fernet, Schlüssel aus `secret.key`), privat nie angezeigt; Hostschlüssel fest geprüft.
+- Auf dem IServ werden nur Pakete mit der Markierung `.druckbruecke` überschrieben oder gelöscht; alle Eingaben, die in
+  Befehle einfließen, werden geprüft und maskiert.
+- Content-Security-Policy ohne Inline-Skripte, Größenbegrenzung aller Anfragen, alle Änderungen im Protokoll.
+
+---
+
+## Betrieb
+
+**Sicherung**: das Datenvolume (`/data`: Datenbank, Treiber) und – getrennt davon – `secret.key`. Für eine
+konsistente Sicherung den Container kurz anhalten (`docker compose stop`), das Volume sichern, wieder starten.
+
+**Update**: `git pull && docker compose up -d --build`. Datenbank-Migrationen laufen beim Start automatisch.
+
+**Kommandozeile** (im Container mit `docker compose exec druckbruecke …`):
+
+```bash
+druckbruecke create-admin <name>       # Administrator anlegen
+druckbruecke reset-password <name>     # Passwort setzen, Sperre aufheben
+druckbruecke scan <treiberordner>      # Modelle einer Treiber-INF anzeigen
+```
+
+**Aufräumen**: Beim Start werden abgelaufene Sitzungen, Aufträge älter als ein Jahr, Upload-Reste und verwaiste
+Paketordner entfernt.
+
+---
+
+## Fehlersuche
 
 | Meldung | Ursache / Abhilfe |
 |---|---|
-| `pnputil meldet Fehler …` | Treiber unsigniert oder unvollständig importiert (fehlende CAB/DLL). Komplettes Treiberpaket des Herstellers importieren. |
-| `Signatur der Katalogdatei ist nicht gueltig` | Katalog (`.cat`) fehlt, passt nicht zu den Dateien oder das Zertifikat ist nicht vertrauenswürdig. Originalpaket des Herstellers verwenden. |
-| Status bleibt lange auf „installing“ | Lauf auf dem Rechner hängt (z. B. Dialog auf dem Desktop des angemeldeten Benutzers). Rechner neu starten; danach Pakete erneut zuweisen. IServ setzt hängende Pakete beim nächsten abgeschlossenen Lauf auf „fehlgeschlagen“. |
-| `Treiber … ist nicht im Treiberspeicher` | Treiberpaket nicht installiert oder fehlgeschlagen. Status des Treiberpakets prüfen. |
-| `Druckertreiber konnte nicht installiert werden` | Modellname passt nicht zur Windows-Sprache bzw. INF. Modell erneut wählen; bei lokalisierten INFs probiert das Skript den deutschen und den neutralen Namen. |
-| Paket erscheint nicht im IServ | `chkdeploy` auf dem IServ ausführen und Ausgabe prüfen (z. B. Fehler in `control`). |
+| Anmeldung als root abgelehnt | Öffentlichen Schlüssel der Druckbrücke in `/root/.ssh/authorized_keys` auf dem IServ eintragen |
+| Hostschlüssel hat sich geändert | IServ neu installiert? Fingerabdruck prüfen, beim Standort *Zurücksetzen* und neu bestätigen |
+| `pnputil` meldet Fehler | Treiber unvollständig (fehlende CAB/DLL) oder unsigniert – komplettes Herstellerpaket verwenden |
+| Signatur der Katalogdatei ist nicht gültig | Katalog passt nicht zu den Dateien oder Zertifikat abgelaufen/widerrufen |
+| Treiber ist nicht im Treiberspeicher | Treiberpaket auf dem Rechner fehlgeschlagen – Status des Treiberpakets prüfen |
+| Status bleibt lange auf „Läuft“ | Lauf auf dem Rechner hängt – Rechner neu starten, Pakete erneut zuweisen |
+| Fremdes Paket mit dieser ID | Auf dem IServ gibt es ein gleichnamiges Paket, das nicht aus der Druckbrücke stammt – andere Paket-ID wählen |
 
 ---
 
-## Projektaufbau
+## Entwicklung
 
-```
-druckerverteilung.py          Start (Oberfläche) und "scan"
-printerdeploy/inf.py          INF-Auswertung (Hersteller, Modelle, Version, Architektur, Katalog)
-printerdeploy/library.py      Treiberbibliothek (Import Ordner/ZIP/7-Zip, Prüfsummen)
-printerdeploy/builder.py      Paketerzeugung (control, install.ins, remove.ins, JSON, Paketversionen)
-printerdeploy/iserv.py        SSH: Upload + chkdeploy, iservdeploy, Rechner/Räume/Status lesen
-printerdeploy/server.py       lokaler Webserver + JSON-API
-printerdeploy/web/            Oberfläche (HTML/CSS/JS, ohne externe Abhängigkeiten)
-printerdeploy/client/         PowerShell-Skripte für die Windows-Clients
-tests/                        python3 -m unittest discover -s tests
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest                                   # Tests (inkl. lokalem SSH-Testserver)
+DRUCKBRUECKE_DATA_DIR=./data .venv/bin/druckbruecke serve
 ```
 
-## Getestet
+```
+druckbruecke/
+  app.py, cli.py           Webanwendung (FastAPI), Kommandozeile
+  api/                     REST-API: Sitzung, Verwaltung, Standorte, Treiber, Drucker, Aufträge
+  core.py, jobs.py         Abläufe (Hochladen, Zuweisen, Löschen) als Hintergrundaufträge
+  auth.py, security.py     Anmeldung, Sitzungen, Rollen, Passwörter, Verschlüsselung, SSH-Schlüssel
+  iserv.py                 SSH zum IServ (paramiko): Upload + chkdeploy, iservdeploy, Status
+  library.py, inf.py, catalog.py   Treiberbibliothek, INF-Auswertung, Signatur
+  builder.py, printers.py  Paketerzeugung (opsi-Format), Druckerdefinitionen
+  client/                  PowerShell-Skripte für die Windows-Rechner
+  web/                     Oberfläche (HTML/CSS/JavaScript-Module, ohne Build-Schritt)
+tests/                     pytest
+```
 
-Ende 2026 auf einem IServ-Testsystem (iserv-deploy 26.10.13, opsi-client-agent 4.3.15.4, opsi-script 4.12.18.8) mit
-einem Windows-11-Pro-Client (25H2) und HP Universal Printing PCL 6 8.2.0 (herstellersigniert) an einem
-HP-Multifunktionsgerät: Treiberpaket in 7 s, Druckerpaket in 23 s installiert. Entfernen des Druckerpakets entfernt
-Drucker und Anschluss. Entfernen des Treiberpakets lässt den Treiber stehen, solange ihn ein anderer Drucker nutzt.
+## Grenzen und Ausblick
 
-## Grenzen der ersten Version / Ausblick
+- Nur Windows x64; macOS (PPD/`lpadmin`) und ARM64 folgen später.
+- Standarddrucker je Benutzer wird nicht gesetzt (Installation läuft als SYSTEM).
+- Herstellerspezifische Treibervoreinstellungen (z. B. PIN-Druck, Heften) lassen sich noch nicht mitverteilen; viele
+  Treiber erkennen installierte Optionen per SNMP selbst.
+- Zusammenstellungen für Räume werden in der IServ-Weboberfläche gepflegt (dafür gibt es keine IServ-Schnittstelle).
 
-- Nur Windows x64. macOS (PPD/`lpadmin`) und ARM64 folgen später.
-- Standarddrucker je Benutzer wird nicht gesetzt (läuft als SYSTEM).
-- Herstellerspezifische Treibervoreinstellungen (z. B. Heften, PIN-Druck) lassen sich noch nicht exportieren und
-  mitverteilen. Über SNMP erkennen viele Treiber die installierten Optionen aber selbst.
-- Zusammenstellungen für Räume werden in der IServ-Weboberfläche angelegt, nicht in der Anwendung.
+Getestet mit iserv-deploy 26.10, opsi-client-agent 4.3.15, opsi-script 4.12.18, Windows 11 Pro 25H2 und
+HP Universal Printing PCL 6 8.2 (herstellersigniert).

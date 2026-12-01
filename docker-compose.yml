@@ -1,0 +1,35 @@
+# Druckbrücke – Betrieb mit Docker Compose
+#
+#   1. Schlüssel für die Verschlüsselung der gespeicherten SSH-Schlüssel erzeugen (einmalig, gut aufbewahren!):
+#        openssl rand -base64 48 > secret.key && chmod 600 secret.key
+#   2. Starten:            docker compose up -d --build
+#   3. Einrichtungscode:   docker compose logs druckbruecke | grep Einrichtungscode
+#   4. Im Browser öffnen:  https://<dein-server>/  (TLS über Reverse Proxy, siehe README)
+
+services:
+  druckbruecke:
+    build: .
+    image: druckbruecke:1.0.0
+    container_name: druckbruecke
+    restart: unless-stopped
+    environment:
+      DRUCKBRUECKE_SECRET_KEY_FILE: /run/secrets/druckbruecke_secret
+      # Hinter einem Reverse Proxy (TLS): dessen Adresse eintragen, damit HTTPS und Client-IP erkannt werden.
+      DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "127.0.0.1"
+      # "auto" = Secure-Cookie, sobald die Anfrage per HTTPS kommt
+      DRUCKBRUECKE_COOKIE_SECURE: "auto"
+    secrets:
+      - druckbruecke_secret
+    volumes:
+      - druckbruecke-data:/data
+    ports:
+      # Nur lokal erreichbar – davor einen Reverse Proxy mit TLS betreiben (z. B. Caddy, nginx, Sophos WAF).
+      # Für einen ersten Test im internen Netz ohne Proxy stattdessen: "8080:8080"
+      - "127.0.0.1:8080:8080"
+
+secrets:
+  druckbruecke_secret:
+    file: ./secret.key
+
+volumes:
+  druckbruecke-data:

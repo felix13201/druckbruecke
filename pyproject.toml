@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "druckbruecke"
+version = "1.0.0"
+description = "Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung bereitstellen"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietär" }
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "cryptography>=43",
+    "paramiko>=3.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+druckbruecke = "druckbruecke.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["druckbruecke*"]
+
+[tool.setuptools.package-data]
+druckbruecke = ["web/*", "web/**/*", "client/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]

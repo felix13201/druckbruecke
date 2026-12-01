@@ -1,6 +1,15 @@
 # Python
 __pycache__/
 *.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Laufzeitdaten (Datenbank, Treiber, Schlüssel) – nie einchecken
+data/
+secret.key
+.env
 
 # Betriebssystem
 .DS_Store
