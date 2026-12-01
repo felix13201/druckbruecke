@@ -37,6 +37,8 @@ interactive() { [ "$UNATTENDED" = 0 ] && [ -t 0 ] && [ -t 1 ]; }
 on_error() {
   local code=$? line=$1
   trap - ERR
+  # In Unter-Shells (z. B. $(…)) nur den Code weitergeben – gemeldet wird einmal in der Haupt-Shell
+  if [ "$BASH_SUBSHELL" -gt 0 ]; then exit "$code"; fi
   printf '%s  %s✗ Fehler%s (Zeile %s, Code %s)%s\n' "$CL" "$R" "${CURRENT_STEP:+ bei: $CURRENT_STEP}" "$line" "$code" "$N" >&2
   printf '\n  %sLetzte Zeilen aus %s:%s\n' "$D" "$LOG_FILE" "$N" >&2
   tail -n 15 "$LOG_FILE" | sed 's/^/    /' >&2
@@ -106,7 +108,8 @@ is_number() { [[ "$1" =~ ^[0-9]+$ ]]; }
 id_in_use() { compgen -G "/etc/pve/nodes/*/qemu-server/$1.conf" >/dev/null || compgen -G "/etc/pve/nodes/*/lxc/$1.conf" >/dev/null; }
 
 storages() { pvesm status --content "$1" --enabled 1 2>/dev/null | awk 'NR>1 && $3=="active" {print $1, $6}'; }
-bridges() { ip -o link show type bridge 2>/dev/null | awk -F': ' '{print $2}' | cut -d@ -f1; }
+# Brücken für Gäste (vmbrX, SDN-VNets); fwbr… legt die Proxmox-Firewall intern je VM-Netzwerkkarte an
+bridges() { ip -o link show type bridge 2>/dev/null | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -v '^fwbr' | sort -V || true; }
 human_kib() { awk -v k="$1" 'BEGIN { if (k > 1048576) printf "%.0f GB frei", k/1048576; else printf "%.0f MB frei", k/1024 }'; }
 
 defaults() {
@@ -265,6 +268,8 @@ create_container() {
 }
 
 in_ct() { pct exec "$CTID" -- "$@"; }
+# pct exec setzt PATH=/sbin:/bin:/usr/sbin:/usr/bin – die Befehle der Druckbrücke daher mit vollem Pfad
+CT_BIN=/usr/local/bin
 
 wait_network() {
   step "Auf Netzwerk im Container warten"
@@ -297,9 +302,22 @@ systemctl daemon-reload; systemctl restart container-getty@1.service 2>/dev/null
   fi
 }
 
+# Ausgabe von install.sh (ohne Terminal: „  … Schritt“, „  ✓ Ergebnis“) laufend als eigene Fortschrittszeilen zeigen;
+# nach einer Fehlermeldung alle weiteren Zeilen (Protokollauszug) unverändert
+relay() {
+  local line failed=0
+  while IFS= read -r line; do
+    if [ "$failed" = 1 ]; then printf '  %s\n' "$line"; continue; fi
+    case "$line" in
+      "  … "*) step "${line#  … }" ;;
+      "  ✓ "*) ok "${line#  ✓ }" ;;
+      "  ! "*) warn "${line#  ! }" ;;
+      "  ✗ "*) printf '%s  %s✗ %s%s\n' "$CL" "$R" "${line#  ✗ }" "$N"; failed=1 ;;
+    esac
+  done
+}
+
 install_app() {
-  echo
-  printf '  %sInstallation im Container:%s\n' "$B" "$N"
   # Als Datei gestartet (z. B. aus einem entpackten Release): install.sh daneben verwenden, sonst herunterladen.
   # Beim Einzeiler bash -c "$(curl …)" gibt es keinen Skriptpfad.
   local self="${BASH_SOURCE[0]:-}" script_dir=""
@@ -310,20 +328,19 @@ install_app() {
     in_ct curl -fsSL --retry 3 "$BASE_URL/install.sh" -o /root/druckbruecke-install.sh \
       || die "install.sh konnte im Container nicht geladen werden ($BASE_URL)."
   fi
-  CURRENT_STEP="Installation im Container"
-  pct exec "$CTID" -- env DRUCKBRUECKE_BASE_URL="$BASE_URL" bash /root/druckbruecke-install.sh --unattended \
-    | sed -n '/Version .* bereit\|✓\|✗\|!/p' | sed 's/^/  /'
-  [ "${PIPESTATUS[0]}" = 0 ] || die "Die Installation im Container ist fehlgeschlagen (Protokoll im Container: /var/log/druckbruecke-installer.log)."
+  if ! pct exec "$CTID" -- env DRUCKBRUECKE_BASE_URL="$BASE_URL" bash /root/druckbruecke-install.sh --unattended 2>&1 \
+      | relay; then
+    die "Die Installation im Container ist fehlgeschlagen (Protokoll im Container: /var/log/druckbruecke-installer.log)."
+  fi
   in_ct rm -f /root/druckbruecke-install.sh
-  CURRENT_STEP=""
 }
 
 finish() {
   local ip url code fp
   ip=$(in_ct hostname -I 2>/dev/null | awk '{print $1}')
   url="https://${ip:-$HN}"
-  code=$(in_ct druckbruecke setup-code 2>/dev/null || true)
-  fp=$(in_ct druckbruecke info 2>/dev/null | sed -n 's/^Fingerabdruck: *//p')
+  code=$(in_ct "$CT_BIN/druckbruecke" setup-code 2>/dev/null || true)
+  fp=$(in_ct "$CT_BIN/druckbruecke" info 2>/dev/null | sed -n 's/^Fingerabdruck: *//p' || true)
   pct set "$CTID" --description "## Druckbrücke
 
 Windows-Drucker mit Herstellertreiber über die IServ-Softwareverteilung.
@@ -334,7 +351,9 @@ Im Container (Konsole oder \`pct enter $CTID\`):
 
 - \`druckbruecke info\` – Adresse, Einrichtungscode, Zertifikat
 - \`druckbruecke-update\` – auf die neueste Version aktualisieren
-- \`systemctl status druckbruecke\` – Dienststatus" >>"$LOG_FILE" 2>&1 || true
+- \`systemctl status druckbruecke\` – Dienststatus
+
+Vom Proxmox-Host aus aktualisieren: \`pct exec $CTID -- $CT_BIN/druckbruecke-update\`" >>"$LOG_FILE" 2>&1 || true
 
   echo
   printf '  %s%sDie Druckbrücke ist bereit.%s\n\n' "$B" "$G" "$N"
@@ -343,7 +362,7 @@ Im Container (Konsole oder \`pct enter $CTID\`):
   [ -n "$code" ] && printf '  Einrichtungscode:    %s%s%s\n' "$B" "$code" "$N"
   [ -n "$fp" ] && printf '  %sZertifikat (SHA-256): %s%s\n' "$D" "$fp" "$N"
   printf '\n  %sDer Browser warnt beim ersten Aufruf, weil das Zertifikat selbst erzeugt ist – das ist erwartet.\n' "$D"
-  printf '  Update später:  pct exec %s -- druckbruecke-update%s\n\n' "$CTID" "$N"
+  printf '  Update später:  pct exec %s -- %s/druckbruecke-update%s\n\n' "$CTID" "$CT_BIN" "$N"
   if interactive; then
     whiptail --title "$TITLE" --ok-button "OK" --cancel-button "Abbrechen" --msgbox "Die Druckbrücke ist bereit.
 

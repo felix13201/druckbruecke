@@ -46,6 +46,8 @@ run() { echo "+ $*" >>"$LOG_FILE"; "$@" >>"$LOG_FILE" 2>&1; }
 on_error() {
   local code=$? line=$1
   trap - ERR
+  # In Unter-Shells (z. B. $(…)) nur den Code weitergeben – gemeldet wird einmal in der Haupt-Shell
+  if [ "$BASH_SUBSHELL" -gt 0 ]; then exit "$code"; fi
   printf '%s  %s✗ Fehler%s%s (Zeile %s, Code %s)%s\n' "$CL" "$R" "${CURRENT_STEP:+ bei: $CURRENT_STEP}" "$N" "$line" "$code" "" >&2
   if [ -f "$LOG_FILE" ]; then
     printf '\n  %sLetzte Zeilen aus %s:%s\n' "$D" "$LOG_FILE" "$N" >&2

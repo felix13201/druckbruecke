@@ -85,7 +85,7 @@ HTTPS weiterleiten soll. Für automatisierte Installationen: `… install.sh)" i
 | Aufgabe | Befehl (im Container bzw. auf dem Server) |
 |---|---|
 | Adresse, Einrichtungscode, Zertifikat anzeigen | `druckbruecke info` |
-| Auf die neueste Version aktualisieren | `druckbruecke-update` (vom Proxmox-Host: `pct exec <ID> -- druckbruecke-update`) |
+| Auf die neueste Version aktualisieren | `druckbruecke-update` (vom Proxmox-Host: `pct exec <ID> -- /usr/local/bin/druckbruecke-update`) |
 | Status und Protokoll | `systemctl status druckbruecke`, `journalctl -u druckbruecke` |
 | Administrator anlegen, Passwort zurücksetzen | `druckbruecke create-admin <name>`, `druckbruecke reset-password <name>` |
 | Entfernen (Daten bleiben) | `bash -c "$(curl -fsSL …/install.sh)" install.sh --uninstall` |
