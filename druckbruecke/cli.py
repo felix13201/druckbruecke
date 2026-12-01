@@ -22,9 +22,11 @@ def cmd_serve(args) -> None:
     import uvicorn
 
     from .app import create_app
+    from .config import forwarded_allow_ips
 
-    uvicorn.run(create_app(), host=args.host, port=args.port, proxy_headers=True,
-                forwarded_allow_ips=os.environ.get("DRUCKBRUECKE_FORWARDED_ALLOW_IPS", "127.0.0.1"),
+    proxies = forwarded_allow_ips(os.environ.get("DRUCKBRUECKE_FORWARDED_ALLOW_IPS"))
+    logging.getLogger("druckbruecke").info("Vertrauenswürdige Reverse Proxys: %s", proxies)
+    uvicorn.run(create_app(), host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips=proxies,
                 log_level=args.log_level, access_log=args.access_log, server_header=False)
 
 
@@ -122,7 +124,13 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not args.cmd:
         args = parser.parse_args(["serve", *(argv or [])])
-    args.func(args)
+    from .config import ConfigError
+
+    try:
+        args.func(args)
+    except ConfigError as exc:
+        print(f"{APP_NAME} kann nicht starten: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":

@@ -41,13 +41,19 @@ Voraussetzung: ein Linux-Server oder eine VM im Firmennetz mit Docker und Docker
 
 ```bash
 git clone https://github.com/felix13201/druckbruecke.git && cd druckbruecke
-openssl rand -base64 48 > secret.key && chmod 600 secret.key   # einmalig – gut aufbewahren!
+openssl rand -base64 48 > secret.key                                # einmalig – gut aufbewahren!
+sudo chown 10001:10001 secret.key && sudo chmod 400 secret.key      # nur der Container-Benutzer darf lesen
 docker compose up -d --build
 docker compose logs druckbruecke | grep Einrichtungscode
 ```
 
 `secret.key` verschlüsselt die gespeicherten SSH-Schlüssel. Ohne diese Datei lassen sich die Schlüssel nach einer
-Wiederherstellung nicht mehr lesen – deshalb getrennt von den Daten sichern.
+Wiederherstellung nicht mehr lesen – deshalb getrennt von den Daten sichern. Die Druckbrücke läuft im Container als
+Benutzer mit der UID 10001 und muss die Datei lesen können; ist sie nicht lesbar, bricht der Start mit einem Hinweis
+ab (`docker compose logs druckbruecke`). Unter Docker Desktop (Mac, Windows) genügt `chmod 600 secret.key`.
+
+Der Container läuft mit schreibgeschütztem Dateisystem (beschreibbar nur `/data` und `/tmp`), ohne Zusatzrechte
+(`cap_drop: ALL`, `no-new-privileges`) und mit begrenzten Protokolldateien.
 
 Anschließend im Browser die Adresse der Druckbrücke öffnen, den **Einrichtungscode** aus dem Protokoll eingeben und
 den ersten Administrator anlegen.
@@ -64,11 +70,13 @@ druckbruecke.firma.local {
 }
 ```
 
-Ebenso möglich: nginx, Traefik oder die WAF einer Sophos-Firewall. Läuft der Proxy nicht auf demselben Host, dessen
-Adresse in `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` eintragen, damit HTTPS und die Client-IP erkannt werden. Cookies werden
-bei HTTPS automatisch als `Secure` gesetzt.
+Ebenso möglich: nginx, Traefik oder die WAF einer Sophos-Firewall. Ein Proxy auf demselben Host erscheint im Container
+mit der Adresse des Docker-Gateways; die Vorgabe `DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "gateway"` vertraut genau diesem.
+Läuft der Proxy auf einem anderen Rechner, dessen IP-Adresse eintragen. Nur dann erkennt die Druckbrücke HTTPS (Cookies
+mit `Secure`, HSTS) und die echte Client-IP für Protokoll und Anmeldeschutz.
 
-Für einen ersten Test im internen Netz ohne Proxy in `docker-compose.yml` `ports: ["8080:8080"]` verwenden.
+Für einen ersten Test im internen Netz ohne Proxy in `docker-compose.yml` `ports: ["8080:8080"]` und
+`DRUCKBRUECKE_FORWARDED_ALLOW_IPS: "127.0.0.1"` verwenden.
 
 ### Einstellungen (Umgebungsvariablen)
 
@@ -77,12 +85,15 @@ Für einen ersten Test im internen Netz ohne Proxy in `docker-compose.yml` `port
 | `DRUCKBRUECKE_DATA_DIR` | `/data` (Container) | Datenbank, Treiber, erzeugte Pakete |
 | `DRUCKBRUECKE_SECRET_KEY` / `…_SECRET_KEY_FILE` | Datei im Datenverzeichnis | Schlüssel für gespeicherte SSH-Schlüssel |
 | `DRUCKBRUECKE_HOST`, `DRUCKBRUECKE_PORT` | `0.0.0.0`, `8080` | Adresse des Webservers |
-| `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Vertrauenswürdige Reverse Proxys |
+| `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` | `127.0.0.1` (Compose: `gateway`) | Vertrauenswürdige Reverse Proxys: IP-Adressen, Netze (CIDR) oder `gateway` |
 | `DRUCKBRUECKE_COOKIE_SECURE` | `auto` | `auto`, `true` oder `false` |
 | `DRUCKBRUECKE_SESSION_IDLE_MINUTES` | `480` | Abmeldung nach Inaktivität |
 | `DRUCKBRUECKE_SESSION_MAX_HOURS` | `72` | Maximale Sitzungsdauer |
 | `DRUCKBRUECKE_MAX_UPLOAD_MB` | `2048` | Größte erlaubte Treiberdatei |
 | `DRUCKBRUECKE_JOB_WORKERS` | `4` | Parallele Aufträge (je Standort immer nacheinander) |
+| `TZ` | `UTC` (Compose: `Europe/Berlin`) | Zeitzone für Server- und Auftragsprotokolle |
+
+Ungültige Werte (z. B. ein zu kurzer Schlüssel oder keine Zahl) verhindern den Start mit einer klaren Meldung.
 
 ### Ohne Docker
 
@@ -205,7 +216,24 @@ die Erfolgsdatei geschrieben hat – Hänger erscheinen in IServ als „fehlgesc
 ## Betrieb
 
 **Sicherung**: das Datenvolume (`/data`: Datenbank, Treiber) und – getrennt davon – `secret.key`. Für eine
-konsistente Sicherung den Container kurz anhalten (`docker compose stop`), das Volume sichern, wieder starten.
+konsistente Sicherung den Container kurz anhalten:
+
+```bash
+docker compose stop
+docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data:ro -v "$PWD":/backup \
+  druckbruecke:1.0.0 czf /backup/druckbruecke-daten-$(date +%F).tar.gz -C /data .
+docker compose start
+```
+
+**Wiederherstellung** (mit derselben `secret.key`; `down -v` löscht die aktuellen Daten):
+
+```bash
+docker compose down -v
+docker compose create          # leeres Volume und Container anlegen, noch nicht starten
+docker run --rm --user 0 --entrypoint tar -v druckbruecke_druckbruecke-data:/data -v "$PWD":/backup \
+  druckbruecke:1.0.0 xzf /backup/druckbruecke-daten-JJJJ-MM-TT.tar.gz -C /data
+docker compose start
+```
 
 **Update**: `git pull && docker compose up -d --build`. Datenbank-Migrationen laufen beim Start automatisch.
 
@@ -226,6 +254,8 @@ Paketordner entfernt.
 
 | Meldung | Ursache / Abhilfe |
 |---|---|
+| Container startet nicht: „Schlüsseldatei … nicht lesbar“ | `sudo chown 10001:10001 secret.key && sudo chmod 400 secret.key`, dann `docker compose up -d` |
+| Protokoll zeigt nur die Adresse des Docker-Gateways, Cookie ohne `Secure` | Reverse Proxy läuft nicht auf dem Docker-Host – seine IP in `DRUCKBRUECKE_FORWARDED_ALLOW_IPS` eintragen |
 | Anmeldung als root abgelehnt | Öffentlichen Schlüssel der Druckbrücke in `/root/.ssh/authorized_keys` auf dem IServ eintragen |
 | Hostschlüssel hat sich geändert | IServ neu installiert? Fingerabdruck prüfen, beim Standort *Zurücksetzen* und neu bestätigen |
 | `pnputil` meldet Fehler | Treiber unvollständig (fehlende CAB/DLL) oder unsigniert – komplettes Herstellerpaket verwenden |

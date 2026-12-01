@@ -143,7 +143,7 @@ class FakeIServ:
 
 @pytest.fixture()
 def settings(tmp_path, monkeypatch):
-    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", "test-secret-key")
+    monkeypatch.setenv("DRUCKBRUECKE_SECRET_KEY", "test-secret-key-fuer-die-druckbruecke-tests")
     return load_settings(tmp_path / "data")
 
 
